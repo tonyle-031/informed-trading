@@ -1,0 +1,39 @@
+# Informed Trader
+
+![Spike hour on Apr 7, 2025](docs/screenshot.png)
+
+A playable market on real ERCOT power prices. You get a private read on the real-time price and trade against a market-making bot that tries to work out whether you're informed.
+
+## Run it
+
+The game data for three days is already in `data/game/`, so you can play without an ERCOT account.
+
+```
+python -m venv .venv
+.venv\Scripts\activate          # Mac/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+To pull more days: copy `.env.example` to `.env`, fill in your free ERCOT Public API login (apiexplorer.ercot.com), then run `python fetch_data.py` and `python build_game_data.py`.
+
+## Files
+
+| File | Who | What |
+|---|---|---|
+| `fetch_data.py` | done | pulls ERCOT data into `data/raw/` |
+| `build_game_data.py` | done | makes one 24-hour game file per day in `data/game/` |
+| `engine.py` | done | random traders, your private signal, trading, settlement, PnL split |
+| `app.py` | done | the Streamlit game |
+| `bot.py` | **Tristan** | the market maker's brain: `BayesianMaker`, `SuspicionTracker`, `widen_for_suspicion` |
+| `BOT_SPEC.md` | read first | what each bot piece does, with worked examples |
+
+## How a round works
+
+One round is one hour of a real day. The bot quotes a bid and an ask on that hour's real-time price at HB_NORTH. Random traders hit it in random order, and you get a slot somewhere in the line. Every trade settles at the hour's real-time price. The bot learns from order flow during the hour, and from who won after the hour.
+
+## Simplifications (say these out loud in the pitch)
+
+- Nobody continuously trades "this hour's real-time price" in ERCOT. Treat the product as a stylized balance-of-day contract.
+- The bot reasons over two scenarios (normal or spike), as in the Glosten-Milgrom model.
+- Your private signal is the real price plus noise. It stands in for having a better weather model than the market.

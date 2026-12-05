@@ -2,6 +2,7 @@
 
 import glob
 import os
+import time
 
 import pandas as pd
 import streamlit as st
@@ -42,6 +43,7 @@ with st.sidebar:
     noise = st.slider("Your signal noise", 0.0, 1.0, 0.25, 0.05,
                       help="0 = you see the real price exactly. Higher = fuzzier.")
     seed = st.number_input("Seed", 0, 10_000, 7)
+    fast = st.toggle("Fast deal", value=False, help="Speed up the other players' turns.")
     narrate_on = st.toggle("Voice narrator (ElevenLabs)", value=False,
                            disabled=not narrator.available(),
                            help="Reads the recap after each hour. Needs ELEVENLABS_API_KEY in .env.")
@@ -74,83 +76,130 @@ if g.done and st.session_state.phase != "reveal":
     st.dataframe(g.history(), hide_index=True, width="stretch")
     st.stop()
 
-# ---- start hour if needed ------------------------------------------------------------
+# ---- helpers -------------------------------------------------------------------------
+def current_row():
+    if st.session_state.phase == "reveal" and st.session_state.last is not None:
+        return g.hours[g.hours.hour == st.session_state.last.hour].iloc[0], g.idx - 1
+    return g.row, g.idx
+
+
+def seats(active=None):
+    """Seat info for every trader, player first, from this hour's trades so far."""
+    phase = st.session_state.phase
+    out = []
+    order = [g.player_id] + [t for t in g.trader_ids if t != g.player_id]
+    trades = g.cur.trades if g.cur else []
+    for tid in order:
+        mine = [t for t in trades if t.trader == tid]
+        you = tid == g.player_id
+        if mine and mine[-1].refused:
+            kind, text = "refused", "refused by bot"
+        elif mine:
+            t = mine[-1]
+            n = len(mine)
+            kind = t.side
+            text = f"{'BUY' if t.side == 'buy' else 'SELL'}{f' x{n}' if n > 1 else ''} @ ${t.price:,.2f}"
+        elif you and phase == "trade":
+            kind, text = "turn", "your turn"
+        elif you and phase in ("closing", "reveal"):
+            kind, text = "out", "folded"
+        elif tid in g.sitting_out:
+            kind, text = "out", "sits out"
+        else:
+            kind, text = "wait", "waiting"
+        out.append({"id": tid, "you": you, "p": g.tracker.prob(tid), "kind": kind,
+                    "text": text, "active": tid == active})
+    return out
+
+
+def render(slot, active=None, show_quote=True):
+    r, idx = current_row()
+    prev = g.hours[g.hours.hour == int(r.hour) - 1]
+    prev_rt = float(prev.rt_price.iloc[0]) if len(prev) else None
+    revealed = float(r.rt_price) if st.session_state.phase == "reveal" else None
+    quote = g.maker.quotes() if (show_quote and g.maker is not None) else None
+    label = f"Hour {int(r.hour):02d}:00 · hand {idx + 1} of {len(g.hours)}"
+    slot.markdown(table.poker_table_html(r, prev_rt, revealed, quote, seats(active), label, g.totals()),
+                  unsafe_allow_html=True)
+
+
+delay = 0.35 if fast else 0.9
+
+# ---- round flow ------------------------------------------------------------------------
 if st.session_state.phase == "start":
     g.start_hour()
-    st.session_state.phase = "trade"
+    st.session_state.phase = "dealing"
 
-if st.session_state.phase == "reveal" and st.session_state.last is not None:
-    r = g.hours[g.hours.hour == st.session_state.last.hour].iloc[0]
-    shown_idx = g.idx - 1
-else:
-    r = g.row
-    shown_idx = g.idx
-prev = g.hours[g.hours.hour == int(r.hour) - 1]
-prev_rt = float(prev.rt_price.iloc[0]) if len(prev) else None
-revealed = float(r.rt_price) if st.session_state.phase == "reveal" else None
-label = f"Hour {int(r.hour):02d}:00  ·  hand {shown_idx + 1} of {len(g.hours)}  ·  you are {g.player_id}"
-st.markdown(table.table_html(r, prev_rt, g.signal, revealed, g.totals(), label), unsafe_allow_html=True)
+table_slot = st.empty()
+
+if st.session_state.phase == "dealing":
+    render(table_slot)
+    while g.pending_before():
+        time.sleep(delay)
+        t = g.step()
+        render(table_slot, active=t.trader)
+    time.sleep(delay / 2)
+    st.session_state.phase = "trade"
+    st.rerun()
+
+if st.session_state.phase == "closing":
+    render(table_slot)
+    while g.pending_after():
+        time.sleep(delay)
+        t = g.step()
+        render(table_slot, active=t.trader)
+    time.sleep(delay)
+    st.session_state.last = g.finish_hour()
+    st.session_state.phase = "reveal"
+    st.rerun()
+
+render(table_slot, active=g.player_id if st.session_state.phase == "trade" else None)
+
+# ---- your seat: hand + actions -----------------------------------------------------------
+hand_col, act_col = st.columns([1, 2])
+hand_col.markdown(table.hand_html(g.signal), unsafe_allow_html=True)
+
+with act_col:
+    if st.session_state.phase == "trade":
+        q = g.player_quote()
+        if q is None:
+            st.error("The bot won't deal you a quote this hand. It has you pegged as a shark.")
+            if st.button("Continue", type="primary"):
+                g.player_act(None)
+                st.session_state.phase = "closing"
+                st.rerun()
+        else:
+            bid, ask = q
+            st.markdown(f"#### Your turn. The bot quotes you **${bid:,.2f}** / **${ask:,.2f}**")
+            size = st.select_slider("Bet size (units)", [1, 2, 3], value=1)
+            b1, b2, b3 = st.columns(3)
+            action = None
+            if b1.button(f"BUY (bet up) at ${ask:,.2f}", width="stretch"):
+                action = "buy"
+            if b2.button(f"SELL (bet down) at ${bid:,.2f}", width="stretch"):
+                action = "sell"
+            if b3.button("Fold (pass)", width="stretch"):
+                action = "pass"
+            if action:
+                g.player_act(None if action == "pass" else action, size)
+                st.session_state.phase = "closing"
+                st.rerun()
+
+    elif st.session_state.phase == "reveal":
+        res = st.session_state.last
+        recap = g.explain(res)
+        st.success(recap)
+        if narrate_on:
+            audio = narrator.narrate(recap)
+            if audio:
+                st.audio(audio, format="audio/mp3", autoplay=True)
+            else:
+                st.caption("Narrator couldn't reach ElevenLabs, so no audio this hour.")
+        if st.button("Deal next hand ▶", type="primary"):
+            st.session_state.phase = "start"
+            st.rerun()
 
 hist = g.history()
 if not hist.empty:
     with st.expander("Price history so far"):
         st.line_chart(hist.set_index("hour")[["day-ahead", "public fair", "real-time"]])
-
-# ---- trading ---------------------------------------------------------------------
-if st.session_state.phase == "trade":
-    before = [x for x in g.cur.trades]
-    if before:
-        st.caption(f"{len(before)} trade(s) hit the bot before your turn this hour.")
-    q = g.player_quote()
-    if q is None:
-        st.error("The bot won't quote you this hour. It's suspicious.")
-        if st.button("Continue"):
-            g.player_act(None)
-            st.session_state.last = g.finish_hour()
-            st.session_state.phase = "reveal"
-            st.rerun()
-    else:
-        bid, ask = q
-        st.markdown(f"### The bot deals you a quote: bid **${bid:,.2f}**  /  ask **${ask:,.2f}**")
-        size = st.select_slider("Bet size (units)", [1, 2, 3], value=1)
-        b1, b2, b3 = st.columns(3)
-        action = None
-        if b1.button(f"BUY (bet up) at ${ask:,.2f}", width="stretch"):
-            action = "buy"
-        if b2.button(f"SELL (bet down) at ${bid:,.2f}", width="stretch"):
-            action = "sell"
-        if b3.button("Fold (pass)", width="stretch"):
-            action = "pass"
-        if action:
-            g.player_act(None if action == "pass" else action, size)
-            st.session_state.last = g.finish_hour()
-            st.session_state.phase = "reveal"
-            st.rerun()
-
-# ---- reveal --------------------------------------------------------------------------
-if st.session_state.phase == "reveal":
-    res = st.session_state.last
-    recap = g.explain(res)
-    st.success(recap)
-    if narrate_on:
-        audio = narrator.narrate(recap)
-        if audio:
-            st.audio(audio, format="audio/mp3", autoplay=True)
-        else:
-            st.caption("Narrator couldn't reach ElevenLabs, so no audio this hour.")
-    tape = pd.DataFrame([{
-        "trader": ("YOU " if x.trader == g.player_id else "") + x.trader,
-        "side": x.side, "price": None if x.refused else round(x.price, 2),
-        "note": "refused" if x.refused else "",
-    } for x in res.trades])
-    if not tape.empty:
-        with st.expander("Trade tape for this hour"):
-            st.dataframe(tape, hide_index=True, width="stretch")
-    if st.button("Deal next hand ▶", type="primary"):
-        st.session_state.phase = "start"
-        st.rerun()
-
-# ---- tells: the bot's read on every seat ------------------------------------------------
-st.divider()
-st.markdown("**The bot's read on each seat: P(informed).** Green looks random, red looks like a shark.")
-st.markdown(table.seats_html(g.trader_ids, g.player_id, g.tracker.prob), unsafe_allow_html=True)

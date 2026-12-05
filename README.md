@@ -1,6 +1,6 @@
 # Informed Trader
 
-![Showdown on the Apr 7, 2025 spike hour](docs/screenshot.png)
+![Your turn on the Apr 7, 2025 spike hand](docs/screenshot.png)
 
 Texas Hold'em, on Texas power. A playable market on real ERCOT power prices. You get a private read on the real-time price and trade against a market-making bot that tries to work out whether you're informed.
 
@@ -36,7 +36,7 @@ Put `ELEVENLABS_API_KEY` in `.env`, then flip **Voice narrator** on in the sideb
 
 ## How a round works
 
-One round is one hour of a real day. The bot quotes a bid and an ask on that hour's real-time price at HB_NORTH. Random traders hit it in random order, and you get a slot somewhere in the line. Every trade settles at the hour's real-time price. The bot learns from order flow during the hour, and from who won after the hour.
+One hand is one hour of a real day. The bot (the dealer) quotes a bid and an ask on that hour's real-time price at HB_NORTH. The other seats are random traders: they act one at a time around the table, then it's your turn, then the rest act. Every trade settles at the showdown (the hour's real-time price). The bot learns from order flow during the hand, and from who won after it.
 
 ## Simplifications (say these out loud in the pitch)
 

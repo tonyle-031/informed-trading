@@ -95,3 +95,88 @@ def seats_html(trader_ids, player_id, prob):
         out.append(f'<div class="seat {"you" if you else ""}"><div class="ring" '
                    f'style="background:hsl({hue},60%,40%)">{p:.0%}</div>{tid}{" (you)" if you else ""}</div>')
     return f'<div class="seats">{"".join(out)}</div>'
+
+
+# ---- turn-based table (seats around an oval) ------------------------------------------
+import math  # noqa: E402
+
+CSS += """
+<style>
+.ptable{position:relative;width:100%;height:660px;margin:60px 0 70px}
+.ptable .oval{position:absolute;left:10%;right:10%;top:60px;bottom:60px;border-radius:50%/50%;
+  background:radial-gradient(ellipse at center,#1f7a4a 0%,#145c37 62%,#0e4429 100%);
+  border:12px solid #5b3a1e;box-shadow:inset 0 0 50px rgba(0,0,0,.5),0 8px 20px rgba(0,0,0,.25)}
+.ptable .center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:flex;flex-direction:column;align-items:center;gap:10px;color:#f3f3ee;width:62%}
+.dealer{background:rgba(0,0,0,.35);border-radius:999px;padding:6px 16px;font-weight:600;font-size:.95rem;
+  white-space:nowrap}
+.dealer b{color:#f2c14e}
+.hl{font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;opacity:.75}
+.card.sm{width:76px;height:108px;padding:4px}
+.card.sm .val{font-size:1.02rem}.card.sm .lbl{font-size:.6rem;margin-top:4px}
+.card.sm .delta{font-size:.62rem}
+.card.lg{width:130px;height:184px}.card.lg .val{font-size:1.7rem}.card.lg .lbl{font-size:.8rem}
+.pseat{position:absolute;transform:translate(-50%,-50%);width:120px;text-align:center;
+  transition:transform .2s}
+.pseat .av{width:64px;height:64px;margin:0 auto;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-weight:700;color:#fff;border:3px solid #fbfaf6;
+  box-shadow:0 3px 8px rgba(0,0,0,.35);font-size:.95rem}
+.pseat .nm{font-weight:700;font-size:.85rem;margin-top:3px}
+.pseat .sub{font-size:.68rem;opacity:.7}
+.pseat .act{display:inline-block;margin-top:4px;border-radius:8px;padding:3px 8px;font-size:.78rem;
+  font-weight:700;color:#fff;background:#888;white-space:nowrap}
+.act.buy{background:#2f8f46}.act.sell{background:#c0392b}.act.out{background:#6b6b6b}
+.act.wait{background:transparent;color:inherit;opacity:.5;font-weight:500}
+.act.turn{background:#f2c14e;color:#1b1b1b}.act.refused{background:#7d1d22}
+.pseat.active{transform:translate(-50%,-50%) scale(1.12)}
+.pseat.active .av{box-shadow:0 0 0 5px #f2c14e,0 0 24px #f2c14e}
+.pseat.you .av{border-color:#f2c14e}
+.hand{display:flex;gap:18px;align-items:center}
+.hand .chips{display:flex;flex-direction:column;gap:8px}
+</style>
+"""
+
+
+def _seat_xy(i, n):
+    """Seat 0 is the player at the bottom; others go clockwise around the oval."""
+    a = math.pi / 2 + 2 * math.pi * i / n
+    return 50 + 44 * math.cos(a), 50 + 46 * math.sin(a)
+
+
+def seat_html(s, x, y):
+    p = s["p"]
+    hue = int(120 * (1 - min(max(p, 0), 1)))
+    cls = "pseat" + (" active" if s.get("active") else "") + (" you" if s["you"] else "")
+    name = "YOU" if s["you"] else s["id"]
+    return (f'<div class="{cls}" style="left:{x:.1f}%;top:{y:.1f}%">'
+            f'<div class="av" style="background:hsl({hue},60%,38%)">{p:.0%}</div>'
+            f'<div class="nm">{name}</div><div class="sub">{"seat " + s["id"] if s["you"] else "&nbsp;"}</div>'
+            f'<div class="act {s["kind"]}">{s["text"]}</div></div>')
+
+
+def poker_table_html(r, prev_rt, revealed_rt, quote, seats, hour_label, totals):
+    """seats: list of dicts {id, you, p, kind, text, active}; the player must be first."""
+    d = (r.wind_fcst_latest - r.wind_fcst_dam) / 1000
+    flop = (card(f"${r.da_price:,.0f}", "Day-ahead", "price", extra="sm")
+            + card(f"{r.wind_fcst_dam / 1000:,.1f} GW", "Wind at deadline", "wind", extra="sm")
+            + card(f"{r.load_fcst_dam / 1000:,.0f} GW", "Load fcst", "load", extra="sm"))
+    turn = card(f"{r.wind_fcst_latest / 1000:,.1f} GW", "Latest wind", "wind", delta=f"{d:+.1f} GW", extra="sm")
+    river = card(money(prev_rt) if prev_rt is not None else "n/a", "Last hour RT", "price", extra="sm")
+    show = (card(money(revealed_rt), "Real-time settle", "price", extra="sm show")
+            if revealed_rt is not None else back("Showdown").replace('class="card back show"', 'class="card back show sm"'))
+    q = (f'Market-making bot quotes &nbsp;bid <b>${quote[0]:,.2f}</b> / ask <b>${quote[1]:,.2f}</b>'
+         if quote else "Market-making bot")
+    center = (f'<div class="center"><div class="hl">{hour_label}</div><div class="dealer">🤖 {q}</div>'
+              f'<div class="row">{stage("Flop", flop)}{stage("Turn", turn)}{stage("River", river)}'
+              f'{stage("Showdown", show)}</div>'
+              f'<div class="pot" style="margin-top:4px"><div class="chip"><span class="dot" style="background:#c9a227">'
+              f'</span>You {money(totals["player"])}</div><div class="chip"><span class="dot" style="background:#3a6ea5">'
+              f'</span>Bot {money(totals["bot"])}</div></div></div>')
+    n = len(seats)
+    seat_divs = "".join(seat_html(s, *_seat_xy(i, n)) for i, s in enumerate(seats))
+    return f'<div class="ptable"><div class="oval"></div>{center}{seat_divs}</div>'
+
+
+def hand_html(signal):
+    return (f'<div class="hand"><div class="stage"><div class="stage-label" style="opacity:.8">Your hand</div>'
+            f'{card(money(signal), "Your weather desk: private price read", "hole", extra="hole lg")}</div></div>')

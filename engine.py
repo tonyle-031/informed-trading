@@ -71,7 +71,9 @@ class Game:
         self.notes: list[str] = []  # warnings to show in the UI (e.g. fallback)
         self.cur: HourResult | None = None
         self.maker = None
+        self._queue_before: list = []
         self._queue_after: list = []
+        self.sitting_out: list = []
         self.signal = float("nan")
 
     # ---- helpers ---------------------------------------------------------
@@ -124,14 +126,38 @@ class Game:
                     for tid in self.random_ids if self.rng.random() < self.trade_prob]
         self.rng.shuffle(arrivals)
         slot = int(self.rng.integers(len(arrivals) + 1))
-        for tid, side in arrivals[:slot]:
-            self._execute(tid, side)
+        acting = {tid for tid, _ in arrivals}
+        self.sitting_out = [tid for tid in self.random_ids if tid not in acting]
+        # Traders before the player act one at a time via step(); the UI animates them.
+        self._queue_before = arrivals[:slot]
         self._queue_after = arrivals[slot:]
 
+    # ---- turn-by-turn ------------------------------------------------------
+    def pending_before(self):
+        return len(self._queue_before)
+
+    def pending_after(self):
+        return len(self._queue_after)
+
+    def step(self):
+        """Next random trader acts (before the player's turn, then after it).
+        Returns the Trade, or None if nobody is left to act."""
+        queue = self._queue_before if self._queue_before else self._queue_after
+        if not queue:
+            return None
+        tid, side = queue.pop(0)
+        return self._execute(tid, side)
+
+    def _run_before(self):
+        while self._queue_before:
+            self.step()
+
     def player_quote(self):
+        self._run_before()
         return self.quote_for(self.player_id)
 
     def player_act(self, side=None, size=1):
+        self._run_before()
         if side in ("buy", "sell"):
             for _ in range(int(size)):
                 self._execute(self.player_id, side)

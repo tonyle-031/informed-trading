@@ -32,7 +32,17 @@ Put `ELEVENLABS_API_KEY` in `.env`, then flip **Voice narrator** on in the sideb
 | `table.py` | done | poker-table look (cards, chips, seats) |
 | `narrator.py` | done | optional ElevenLabs voice for the recaps |
 | `bot.py` | **Tristan** | the market maker's brain: `BayesianMaker`, `SuspicionTracker`, `widen_for_suspicion` |
+| `eval.py` | Claude | headless test harness: scripted players vs each house bot, thousands of hands |
 | `BOT_SPEC.md` | read first | what each house piece does, with worked examples |
+
+## Test the house bot (no UI)
+
+```
+python eval.py              # 3 days x 20 seeds x 24 hands, every house bot vs every scripted player
+python eval.py --games 50 --csv results.csv
+```
+
+Scripted players: `obvious` (trades its signal every time, max size), `sneaky` (only big edges, small size, cover trades), `noise` (a random trader in the player's seat) and `check` (never trades). A smarter house loses less to `obvious`/`sneaky`, still earns from the random traders, catches informed players in fewer hands, and doesn't flag random ones. Runs in about 5 seconds.
 
 ## How a hand works
 

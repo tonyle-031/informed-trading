@@ -89,6 +89,8 @@ def seats(active=None):
     out = []
     order = [g.player_id] + [t for t in g.trader_ids if t != g.player_id]
     trades = g.cur.trades if g.cur else []
+    if phase != "reveal":
+        trades = [t for t in trades if t.street == g.street]  # bubbles show this street only
     for tid in order:
         mine = [t for t in trades if t.trader == tid]
         you = tid == g.player_id
@@ -102,7 +104,7 @@ def seats(active=None):
         elif you and phase == "trade":
             kind, text = "turn", "your turn"
         elif you and phase in ("closing", "reveal"):
-            kind, text = "out", "folded"
+            kind, text = "out", "checked"
         elif tid in g.sitting_out:
             kind, text = "out", "sits out"
         else:
@@ -116,10 +118,14 @@ def render(slot, active=None, show_quote=True):
     r, idx = current_row()
     prev = g.hours[g.hours.hour == int(r.hour) - 1]
     prev_rt = float(prev.rt_price.iloc[0]) if len(prev) else None
-    revealed = float(r.rt_price) if st.session_state.phase == "reveal" else None
+    reveal = st.session_state.phase == "reveal"
+    revealed = float(r.rt_price) if reveal else None
     quote = g.maker.quotes() if (show_quote and g.maker is not None) else None
+    street = None if reveal else g.street
+    fair = g.cur.fair_by_street.get(g.street) if (g.cur and not reveal) else None
     label = f"Hour {int(r.hour):02d}:00 · hand {idx + 1} of {len(g.hours)}"
-    slot.markdown(table.poker_table_html(r, prev_rt, revealed, quote, seats(active), label, g.totals()),
+    slot.markdown(table.poker_table_html(r, prev_rt, revealed, quote, seats(active), label, g.totals(),
+                                         street=street, fair=fair),
                   unsafe_allow_html=True)
 
 
@@ -134,6 +140,7 @@ table_slot = st.empty()
 
 if st.session_state.phase == "dealing":
     render(table_slot)
+    time.sleep(delay)  # let the newly dealt card land before anyone acts
     while g.pending_before():
         time.sleep(delay)
         t = g.step()
@@ -149,8 +156,12 @@ if st.session_state.phase == "closing":
         t = g.step()
         render(table_slot, active=t.trader)
     time.sleep(delay)
-    st.session_state.last = g.finish_hour()
-    st.session_state.phase = "reveal"
+    if g.last_street:
+        st.session_state.last = g.finish_hour()
+        st.session_state.phase = "reveal"
+    else:
+        g.next_street()  # deal the turn / river: new public info, fresh bot prior
+        st.session_state.phase = "dealing"
     st.rerun()
 
 render(table_slot, active=g.player_id if st.session_state.phase == "trade" else None)
@@ -170,7 +181,7 @@ with act_col:
                 st.rerun()
         else:
             bid, ask = q
-            st.markdown(f"#### Your turn. The bot quotes you **${bid:,.2f}** / **${ask:,.2f}**")
+            st.markdown(f"#### Your turn on the {g.street}. The bot quotes you **${bid:,.2f}** / **${ask:,.2f}**")
             size = st.select_slider("Bet size (units)", [1, 2, 3], value=1)
             b1, b2, b3 = st.columns(3)
             action = None
@@ -178,7 +189,7 @@ with act_col:
                 action = "buy"
             if b2.button(f"SELL (bet down) at ${bid:,.2f}", width="stretch"):
                 action = "sell"
-            if b3.button("Fold (pass)", width="stretch"):
+            if b3.button("Check (pass)", width="stretch"):
                 action = "pass"
             if action:
                 g.player_act(None if action == "pass" else action, size)

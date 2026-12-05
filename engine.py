@@ -1,14 +1,28 @@
 """Game mechanics: random traders, the player's private signal, trading, settlement,
 and the bot's PnL split. No bot logic lives here; it all goes through bot.py.
 
-One round = one delivery hour:
-  1. A fresh market maker is created from that hour's public info.
-  2. Background random traders arrive in random order. The player gets a slot
-     somewhere in that order and only sees the bot's quote when their turn comes.
+One hand = one delivery hour, played in three betting rounds ("streets"):
+
+  FLOP   reveals the day-ahead info: day-ahead price, wind forecast at the 10 AM
+         deadline, load forecast.            Public fair = day-ahead price.
+  TURN   reveals the latest wind forecast.   Public fair += $4 per GW of wind shortfall
+                                             (less wind than the day-ahead market expected
+                                             pushes prices up).
+  RIVER  reveals last hour's real-time price. Public fair += half of last hour's
+                                             real-time vs day-ahead gap (prices are sticky
+                                             hour to hour).
+  SHOWDOWN reveals this hour's real-time price, and every trade settles against it.
+
+Each street:
+  1. A fresh market maker is created from that street's public info. (New public news
+     resets the bot's prior, as in Glosten-Milgrom. It doesn't carry order-flow learning
+     across streets; that's a stated simplification.)
+  2. Random traders act in random order around the table; the player gets a slot.
   3. Every unit traded is a separate trade, so the bot re-quotes after each one.
-     (Trading 3 units walks the price against you. That's price impact.)
-  4. When the hour ends, every trade settles against the real-time price.
-  5. The suspicion tracker learns, for each trader who traded, whether they won.
+After the river, every trade from all three streets settles at the real-time price,
+and the suspicion tracker learns, per trader, whether their trading made money.
+
+Your hole card (the private signal) is dealt before the flop and stays the same all hand.
 """
 
 from dataclasses import dataclass, field
@@ -17,6 +31,11 @@ import numpy as np
 import pandas as pd
 
 import bot as botlib
+from build_game_data import (HIGH_GAP_FRAC, HIGH_GAP_MIN, LOW_GAP_FRAC, LOW_GAP_MIN,
+                             PRICE_PER_GW_SHORTFALL)
+
+STREETS = ["flop", "turn", "river"]
+RIVER_MOMENTUM = 0.5  # share of last hour's RT-DA gap that carries into this hour's fair value
 
 
 @dataclass
@@ -26,6 +45,7 @@ class Trade:
     side: str  # "buy" / "sell" from the trader's view
     price: float
     refused: bool = False
+    street: str = "flop"
 
 
 @dataclass
@@ -40,6 +60,7 @@ class HourResult:
     player_pnl: float = 0.0
     bot_pnl_vs_random: float = 0.0
     bot_pnl_vs_player: float = 0.0
+    fair_by_street: dict = field(default_factory=dict)
 
 
 def trade_pnl(side, price, settle):
@@ -47,15 +68,23 @@ def trade_pnl(side, price, settle):
     return (settle - price) if side == "buy" else (price - settle)
 
 
+def scenarios(fair):
+    """The two price scenarios the bot reasons over, built around a public fair value.
+    Returns (v_low, v_high, prior_high) with prior_high*v_high + (1-prior_high)*v_low == fair."""
+    low_gap = max(LOW_GAP_MIN, LOW_GAP_FRAC * abs(fair))
+    high_gap = max(HIGH_GAP_MIN, HIGH_GAP_FRAC * abs(fair))
+    return fair - low_gap, fair + high_gap, low_gap / (low_gap + high_gap)
+
+
 class Game:
     def __init__(self, hours: pd.DataFrame, maker_name="Naive bot", informed_share=0.15,
-                 n_random=5, trade_prob=0.8, signal_noise=0.25, seed=0):
+                 n_random=5, trade_prob=0.5, signal_noise=0.25, seed=0):
         self.hours = hours.reset_index(drop=True)
         self.maker_name = maker_name
         self.maker_cls = botlib.MAKERS[maker_name]
         self.mu = informed_share
         self.n_random = n_random
-        self.trade_prob = trade_prob
+        self.trade_prob = trade_prob  # chance each random trader acts on each street
         self.signal_noise = signal_noise
         self.rng = np.random.default_rng(seed)
         self.tracker = botlib.SuspicionTracker()
@@ -71,6 +100,7 @@ class Game:
         self.notes: list[str] = []  # warnings to show in the UI (e.g. fallback)
         self.cur: HourResult | None = None
         self.maker = None
+        self.street = None
         self._queue_before: list = []
         self._queue_after: list = []
         self.sitting_out: list = []
@@ -85,8 +115,24 @@ class Game:
     def row(self):
         return self.hours.iloc[self.idx]
 
-    def _new_maker(self, r):
-        args = (r.v_low, r.v_high, r.prior_high, self.mu)
+    @property
+    def last_street(self):
+        return self.street == STREETS[-1]
+
+    def public_fair(self, r, street):
+        fair = float(r.da_price)
+        if street in ("turn", "river"):
+            shortfall_gw = (r.wind_fcst_dam - r.wind_fcst_latest) / 1000.0
+            if not np.isnan(shortfall_gw):
+                fair += PRICE_PER_GW_SHORTFALL * shortfall_gw
+        if street == "river":
+            prev = self.hours[self.hours.hour == int(r.hour) - 1]
+            if len(prev):
+                fair += RIVER_MOMENTUM * float(prev.rt_price.iloc[0] - prev.da_price.iloc[0])
+        return fair
+
+    def _new_maker(self, fair):
+        args = scenarios(fair) + (self.mu,)
         try:
             return self.maker_cls(*args)
         except NotImplementedError:
@@ -102,37 +148,47 @@ class Game:
     def _execute(self, trader, side):
         q = self.quote_for(trader)
         if q is None:
-            t = Trade(self.cur.hour, trader, side, float("nan"), refused=True)
+            t = Trade(self.cur.hour, trader, side, float("nan"), refused=True, street=self.street)
         else:
             bid, ask = q
-            t = Trade(self.cur.hour, trader, side, ask if side == "buy" else bid)
+            t = Trade(self.cur.hour, trader, side, ask if side == "buy" else bid, street=self.street)
             self.maker.on_trade(side)
         self.cur.trades.append(t)
         return t
 
-    # ---- round flow ------------------------------------------------------
+    # ---- hand flow ---------------------------------------------------------
     def start_hour(self):
         r = self.row
         self.cur = HourResult(hour=int(r.hour))
-        self.maker = self._new_maker(r)
-        self.cur.open_bid, self.cur.open_ask = self.maker.quotes()
-
-        # Player's private signal: a noisy look at the real price
+        # Hole card: a noisy look at the real price, dealt before the flop
         sigma = self.signal_noise * abs(r.rt_price) + 10.0
         self.signal = float(r.rt_price + self.rng.normal(0, sigma))
+        self.street = None
+        self.next_street()
+        self.cur.open_bid, self.cur.open_ask = self.maker.quotes()
 
-        # Random traders, shuffled, with the player's slot dropped in
+    def next_street(self):
+        """Deal the next street: new public info, fresh bot prior, new betting order.
+        Returns the street name, or None if the river is already done."""
+        i = -1 if self.street is None else STREETS.index(self.street)
+        if i + 1 >= len(STREETS):
+            return None
+        self.street = STREETS[i + 1]
+        fair = self.public_fair(self.row, self.street)
+        self.cur.fair_by_street[self.street] = fair
+        self.maker = self._new_maker(fair)
+
         arrivals = [(tid, "buy" if self.rng.random() < 0.5 else "sell")
                     for tid in self.random_ids if self.rng.random() < self.trade_prob]
         self.rng.shuffle(arrivals)
         slot = int(self.rng.integers(len(arrivals) + 1))
         acting = {tid for tid, _ in arrivals}
         self.sitting_out = [tid for tid in self.random_ids if tid not in acting]
-        # Traders before the player act one at a time via step(); the UI animates them.
         self._queue_before = arrivals[:slot]
         self._queue_after = arrivals[slot:]
+        return self.street
 
-    # ---- turn-by-turn ------------------------------------------------------
+    # ---- turn-by-turn within a street ----------------------------------------
     def pending_before(self):
         return len(self._queue_before)
 
@@ -141,7 +197,7 @@ class Game:
 
     def step(self):
         """Next random trader acts (before the player's turn, then after it).
-        Returns the Trade, or None if nobody is left to act."""
+        Returns the Trade, or None if nobody is left to act on this street."""
         queue = self._queue_before if self._queue_before else self._queue_after
         if not queue:
             return None
@@ -162,10 +218,16 @@ class Game:
             for _ in range(int(size)):
                 self._execute(self.player_id, side)
 
+    def finish_street(self):
+        while self.step():
+            pass
+
     def finish_hour(self):
-        for tid, side in self._queue_after:
-            self._execute(tid, side)
-        self._queue_after = []
+        """Play out whatever is left (the player checks), then settle at showdown."""
+        while True:
+            self.finish_street()
+            if self.next_street() is None:
+                break
         r = self.row
         self.cur.rt_price = float(r.rt_price)
         self.cur.close_bid, self.cur.close_ask = self.maker.quotes()
@@ -198,7 +260,7 @@ class Game:
             rows.append({
                 "hour": res.hour,
                 "day-ahead": r.da_price,
-                "public fair": r.public_fair,
+                "public fair": res.fair_by_street.get("river", r.public_fair),
                 "real-time": res.rt_price,
                 "bot bid (close)": res.close_bid,
                 "bot ask (close)": res.close_ask,
@@ -223,19 +285,20 @@ class Game:
         """One-line 'what just happened' after an hour."""
         mine = [t for t in res.trades if t.trader == self.player_id and not t.refused]
         refused = any(t.trader == self.player_id and t.refused for t in res.trades)
-        mid_open = (res.open_bid + res.open_ask) / 2
-        mid_close = (res.close_bid + res.close_ask) / 2
-        moved = mid_close - mid_open
-        parts = [f"Real-time settled at ${res.rt_price:,.2f}."]
+        parts = [f"Showdown: real-time settled at ${res.rt_price:,.2f}."]
+        f = res.fair_by_street
+        if f:
+            parts.append("The bot's public price went " + " → ".join(
+                f"{s} ${f[s]:,.0f}" for s in STREETS if s in f) + ".")
         if refused:
-            parts.append("The bot refused to trade with you. It thinks you're informed.")
+            parts.append("The bot refused to trade with you at least once. It thinks you're informed.")
         if mine:
-            side = mine[0].side
-            parts.append(f"You {'bought' if side == 'buy' else 'sold'} {len(mine)} unit(s) "
-                         f"and made ${res.player_pnl:,.2f}.")
+            buys = sum(t.side == "buy" for t in mine)
+            sells = len(mine) - buys
+            did = " and ".join(x for x in [f"bought {buys}" if buys else "", f"sold {sells}" if sells else ""] if x)
+            parts.append(f"You {did} unit(s) and made ${res.player_pnl:,.2f}.")
         else:
-            parts.append("You passed.")
-        parts.append(f"The bot's price moved {'+' if moved >= 0 else ''}{moved:,.2f} during the hour "
-                     f"from order flow. It earned ${res.bot_pnl_vs_random:,.2f} from random traders "
+            parts.append("You checked every street.")
+        parts.append(f"The bot earned ${res.bot_pnl_vs_random:,.2f} from random traders "
                      f"and ${res.bot_pnl_vs_player:,.2f} from you.")
         return " ".join(parts)

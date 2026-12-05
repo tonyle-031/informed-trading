@@ -1,6 +1,6 @@
 # Bot spec: your three pieces
 
-Everything you write goes in `bot.py`. The game already runs with the Naive bot, so you can play while you build. When your code is in, pick "Bayesian bot (yours)" in the sidebar.
+Everything you write goes in `bot.py`. Note: the game creates a fresh maker at the start of each street (flop, turn, river) with that street's public info, so `__init__` runs three times per hand. Nothing in your code changes because of that. The game already runs with the Naive bot, so you can play while you build. When your code is in, pick "Bayesian bot (yours)" in the sidebar.
 
 Write them in this order. Each part has a worked example. Check your code against it by hand before you play.
 

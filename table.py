@@ -27,7 +27,8 @@ CSS = """
 .card .val{font-size:1.35rem;font-weight:700;line-height:1.1}
 .card .lbl{font-size:.68rem;color:#555;margin-top:6px;line-height:1.15}
 .card .delta{font-size:.72rem;font-weight:600;margin-top:3px}
-.red{color:#c0282d}.blk{color:#1b1b1b}
+.red{color:#c0282d}.blk{color:#1b1b1b}.grn{color:#1f7a3e}.blu{color:#2b6cb0}.amb{color:#b7791f}
+.card .suit.grn{font-weight:800;font-size:1.15rem}
 .card.back{background:repeating-linear-gradient(45deg,#7d1d22 0 8px,#9b262c 8px 16px);
   border:5px solid #fbfaf6;color:#fbfaf6}
 .card.back .val{font-size:2rem}
@@ -45,7 +46,9 @@ CSS = """
 </style>
 """
 
-SUITS = {"price": ("♦", "red"), "wind": ("♠", "blk"), "load": ("♣", "blk"), "hole": ("♥", "red")}
+# Custom suits, one per category: price = dollar, wind = wind gust, load = lightning bolt (demand),
+# your private read = eye (inside information).
+SUITS = {"price": ("$", "grn"), "wind": ("🌬", "blu"), "load": ("⚡", "amb"), "hole": ("👁", "red")}
 
 
 def card(value, label, kind="price", delta=None, extra=""):
@@ -56,8 +59,9 @@ def card(value, label, kind="price", delta=None, extra=""):
             f'<span class="suit br {color}">{suit}</span></div>')
 
 
-def back(label="?"):
-    return f'<div class="card back show"><div class="val">?</div><div class="lbl" style="color:#fbfaf6">{label}</div></div>'
+def back(label="?", extra="show"):
+    return (f'<div class="card back {extra}"><div class="val">?</div>'
+            f'<div class="lbl" style="color:#fbfaf6">{label}</div></div>')
 
 
 def stage(name, cards_html):
@@ -154,19 +158,26 @@ def seat_html(s, x, y):
             f'<div class="act {s["kind"]}">{s["text"]}</div></div>')
 
 
-def poker_table_html(r, prev_rt, revealed_rt, quote, seats, hour_label, totals):
-    """seats: list of dicts {id, you, p, kind, text, active}; the player must be first."""
+def poker_table_html(r, prev_rt, revealed_rt, quote, seats, hour_label, totals, street=None, fair=None):
+    """seats: list of dicts {id, you, p, kind, text, active}; the player must be first.
+    street: "flop" / "turn" / "river" (cards up to it are face up) or None for showdown."""
+    shown = {"flop": 1, "turn": 2, "river": 3}.get(street, 3)
     d = (r.wind_fcst_latest - r.wind_fcst_dam) / 1000
     flop = (card(f"${r.da_price:,.0f}", "Day-ahead", "price", extra="sm")
             + card(f"{r.wind_fcst_dam / 1000:,.1f} GW", "Wind at deadline", "wind", extra="sm")
             + card(f"{r.load_fcst_dam / 1000:,.0f} GW", "Load fcst", "load", extra="sm"))
-    turn = card(f"{r.wind_fcst_latest / 1000:,.1f} GW", "Latest wind", "wind", delta=f"{d:+.1f} GW", extra="sm")
-    river = card(money(prev_rt) if prev_rt is not None else "n/a", "Last hour RT", "price", extra="sm")
+    turn = (card(f"{r.wind_fcst_latest / 1000:,.1f} GW", "Latest wind", "wind", delta=f"{d:+.1f} GW", extra="sm")
+            if shown >= 2 else back("Turn", "sm"))
+    river = (card(money(prev_rt) if prev_rt is not None else "n/a", "Last hour RT", "price", extra="sm")
+             if shown >= 3 else back("River", "sm"))
     show = (card(money(revealed_rt), "Real-time settle", "price", extra="sm show")
-            if revealed_rt is not None else back("Showdown").replace('class="card back show"', 'class="card back show sm"'))
-    q = (f'Market-making bot quotes &nbsp;bid <b>${quote[0]:,.2f}</b> / ask <b>${quote[1]:,.2f}</b>'
+            if revealed_rt is not None else back("Showdown", "show sm"))
+    q = (f'Bot quotes &nbsp;bid <b>${quote[0]:,.2f}</b> / ask <b>${quote[1]:,.2f}</b>'
          if quote else "Market-making bot")
-    center = (f'<div class="center"><div class="hl">{hour_label}</div><div class="dealer">🤖 {q}</div>'
+    street_txt = (f"{street.upper()} betting" if street else "SHOWDOWN")
+    fair_txt = f' · public price <b>${fair:,.0f}</b>' if fair is not None else ""
+    center = (f'<div class="center"><div class="hl">{hour_label} · {street_txt}</div>'
+              f'<div class="dealer">🤖 {q}{fair_txt}</div>'
               f'<div class="row">{stage("Flop", flop)}{stage("Turn", turn)}{stage("River", river)}'
               f'{stage("Showdown", show)}</div>'
               f'<div class="pot" style="margin-top:4px"><div class="chip"><span class="dot" style="background:#c9a227">'

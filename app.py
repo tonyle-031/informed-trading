@@ -19,6 +19,47 @@ DAY_LABELS = {
     "20260823": "Aug 23, 2026: wind misses forecast",
 }
 
+HOW_TO = """
+**The goal.** Make money trading against the house. The house is a market-making bot, like the house in
+blackjack. Every player at the table trades with the house, never with each other.
+
+**What you're betting on.** Each hand is one real hour of Texas electricity, from the ERCOT grid. At the end
+of the hand, that hour's real price is revealed (the showdown), and every trade settles against it.
+
+**The house's quote.** The house always offers two prices:
+- **Ask:** what you pay to buy. If you buy, you win when the real price ends up above the ask.
+- **Bid:** what you get when you sell. If you sell, you win when the real price ends up below the bid.
+
+**Your hole card.** Before the flop, you get a private read on where this hour's price will settle, from your
+own weather desk. It's close but not exact. Nobody else sees it, including the house. That's your edge.
+
+**How a hand plays.**
+1. **Flop:** three public cards: the day-ahead price, the wind forecast, and the load forecast. The house sees
+   them too and sets its price.
+2. **Turn:** the latest wind forecast. Less wind than expected usually means higher prices.
+3. **River:** last hour's real price. Prices tend to stick from one hour to the next.
+4. **Showdown:** the real price is revealed. Every trade from the hand settles.
+
+On each street, the other players act one at a time around the table. Then it's your turn:
+- **Buy** if your read is above the ask.
+- **Sell** if your read is below the bid.
+- **Check** if it's in between.
+
+You can bet 1 to 3 units.
+
+**The house is watching.** The other seats are random traders who buy and sell on a coin flip. The house
+learns from every trade. A buy makes it think the price is heading higher, so it raises its quotes. It also
+tracks who keeps winning. Win too obviously and your seat's suspicion meter climbs. The house then gives you
+worse prices and, eventually, won't deal you in.
+
+**How to win.** Trade when your edge is big and check when it's small. Size up only when you're confident.
+Blend in with the random traders so the house doesn't catch on. The best players make money without ever
+looking like they know something.
+
+**Scorecard.** After all the hands, you see your profit, the house's profit, and how suspicious the house was
+of you.
+"""
+
 st.set_page_config(page_title="Informed Trader", page_icon="♠", layout="wide")
 st.markdown(table.CSS, unsafe_allow_html=True)
 
@@ -61,18 +102,7 @@ st.caption("Texas Hold'em, on Texas power. You play against the house, a market-
            "private read on this hour's ERCOT real-time price. Bet against the house without giving away your "
            "tells. Every trade settles at the showdown price (HB_NORTH).")
 with st.expander("How to play"):
-    st.markdown(
-        "**You play against the house**, like in blackjack. The house is a market-making bot that quotes every player at the table a price "
-        "to buy at (the ask) and a price to sell at (the bid). Everyone trades against the house, never "
-        "against each other.\n\n"
-        "**One hand = one hour of real Texas power prices.** The flop, turn and river are public news "
-        "(day-ahead price, wind forecasts, last hour's price). The house sees them and moves its price.\n\n"
-        "**Your hole card is your edge.** It's a private, noisy read on where this hour's real-time price "
-        "will settle. If it's above the house's ask, buy. If it's below the bid, sell. Otherwise check.\n\n"
-        "**The house is watching you.** The other seats are random traders who buy and sell at random. The "
-        "house learns from every trade, and it tracks who keeps winning. Win too obviously and the house "
-        "widens your quotes, then stops dealing you in. Hide in the noise.\n\n"
-        "**Showdown.** After the river, the real price is revealed and every trade settles against it.")
+    st.markdown(HOW_TO)
 for note in g.notes:
     st.info(note)
 

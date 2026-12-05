@@ -37,8 +37,8 @@ if not days:
 with st.sidebar:
     st.header("Setup")
     day = st.selectbox("Day", days, format_func=lambda d: DAY_LABELS.get(d, d))
-    maker_name = st.radio("Market maker", list(botlib.MAKERS))
-    mu = st.slider("Share of informed traders the bot assumes", 0.05, 0.5, 0.15, 0.05)
+    maker_name = st.radio("The house plays", list(botlib.MAKERS), format_func=lambda n: n.replace(" bot", ""))
+    mu = st.slider("Share of informed traders the house assumes", 0.05, 0.5, 0.15, 0.05)
     n_random = st.slider("Random traders per hour", 2, 10, 5)
     noise = st.slider("Your signal noise", 0.0, 1.0, 0.25, 0.05,
                       help="0 = you see the real price exactly. Higher = fuzzier.")
@@ -56,9 +56,23 @@ with st.sidebar:
 g: Game = st.session_state.game
 
 st.title("♠ Informed Trader")
-st.caption("Texas Hold'em, on Texas power. The community cards are public and the bot sees them too. "
-           "Your hole card is a private read on this hour's ERCOT real-time price. Bet against the market-making "
-           "bot without giving away your tells. Every trade settles at the showdown price (HB_NORTH).")
+st.caption("Texas Hold'em, on Texas power. You play against the house, a market-making bot, like the house "
+           "in blackjack. The community cards are public and the house sees them too. Your hole card is a "
+           "private read on this hour's ERCOT real-time price. Bet against the house without giving away your "
+           "tells. Every trade settles at the showdown price (HB_NORTH).")
+with st.expander("How to play"):
+    st.markdown(
+        "**You play against the house**, like in blackjack. The house is a market-making bot that quotes every player at the table a price "
+        "to buy at (the ask) and a price to sell at (the bid). Everyone trades against the house, never "
+        "against each other.\n\n"
+        "**One hand = one hour of real Texas power prices.** The flop, turn and river are public news "
+        "(day-ahead price, wind forecasts, last hour's price). The house sees them and moves its price.\n\n"
+        "**Your hole card is your edge.** It's a private, noisy read on where this hour's real-time price "
+        "will settle. If it's above the house's ask, buy. If it's below the bid, sell. Otherwise check.\n\n"
+        "**The house is watching you.** The other seats are random traders who buy and sell at random. The "
+        "house learns from every trade, and it tracks who keeps winning. Win too obviously and the house "
+        "widens your quotes, then stops dealing you in. Hide in the noise.\n\n"
+        "**Showdown.** After the river, the real price is revealed and every trade settles against it.")
 for note in g.notes:
     st.info(note)
 
@@ -68,10 +82,10 @@ if g.done and st.session_state.phase != "reveal":
     st.subheader("Final scorecard")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Your PnL", f"${t['player']:,.0f}")
-    c2.metric("Bot total PnL", f"${t['bot']:,.0f}")
-    c3.metric("Bot earned from random traders", f"${t['bot_vs_random']:,.0f}")
-    c4.metric("Bot lost to you (informed)", f"${-t['bot_vs_player']:,.0f}")
-    st.write(f"You were **{g.player_id}**. Bot's final suspicion of you: "
+    c2.metric("House total PnL", f"${t['bot']:,.0f}")
+    c3.metric("House earned from random traders", f"${t['bot_vs_random']:,.0f}")
+    c4.metric("House lost to you (informed)", f"${-t['bot_vs_player']:,.0f}")
+    st.write(f"You were **{g.player_id}**. The house's final suspicion of you: "
              f"**{g.tracker.prob(g.player_id):.0%}**.")
     st.dataframe(g.history(), hide_index=True, width="stretch")
     st.stop()
@@ -95,7 +109,7 @@ def seats(active=None):
         mine = [t for t in trades if t.trader == tid]
         you = tid == g.player_id
         if mine and mine[-1].refused:
-            kind, text = "refused", "refused by bot"
+            kind, text = "refused", "refused by the house"
         elif mine:
             t = mine[-1]
             n = len(mine)
@@ -160,7 +174,7 @@ if st.session_state.phase == "closing":
         st.session_state.last = g.finish_hour()
         st.session_state.phase = "reveal"
     else:
-        g.next_street()  # deal the turn / river: new public info, fresh bot prior
+        g.next_street()  # deal the turn / river: new public info for the house
         st.session_state.phase = "dealing"
     st.rerun()
 
@@ -174,14 +188,14 @@ with act_col:
     if st.session_state.phase == "trade":
         q = g.player_quote()
         if q is None:
-            st.error("The bot won't deal you a quote this hand. It has you pegged as a shark.")
+            st.error("The house won't deal you in this hand. It has you pegged as a shark.")
             if st.button("Continue", type="primary"):
                 g.player_act(None)
                 st.session_state.phase = "closing"
                 st.rerun()
         else:
             bid, ask = q
-            st.markdown(f"#### Your turn on the {g.street}. The bot quotes you **${bid:,.2f}** / **${ask:,.2f}**")
+            st.markdown(f"#### Your turn on the {g.street}. The house quotes you **${bid:,.2f}** / **${ask:,.2f}**")
             size = st.select_slider("Bet size (units)", [1, 2, 3], value=1)
             b1, b2, b3 = st.columns(3)
             action = None

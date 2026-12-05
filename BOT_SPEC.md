@@ -1,8 +1,8 @@
-# Bot spec: your three pieces
+# House spec: your pieces
 
-Everything you write goes in `bot.py`. Note: the game creates a fresh maker at the start of each street (flop, turn, river) with that street's public info, so `__init__` runs three times per hand. Nothing in your code changes because of that. The game already runs with the Naive bot, so you can play while you build. When your code is in, pick "Bayesian bot (yours)" in the sidebar.
+In the game, the market-making bot is called **the house**, like the house in blackjack: every player trades against it. Everything you write goes in `bot.py`. Note: the game creates a fresh house bot at the flop of every hand. On the turn and river it calls your `on_news` method if you've written it (Part 4); until then it creates a fresh house bot each street, so `__init__` runs three times per hand. Parts 1 to 3 work either way. The game already runs with the Naive bot, so you can play while you build. When your code is in, pick "Bayesian (yours)" under "The house plays" in the sidebar.
 
-Write them in this order. Each part has a worked example. Check your code against it by hand before you play.
+Write Parts 1 to 3 in this order. Part 4 is optional and comes last. Each part has a worked example. Check your code against it by hand before you play.
 
 ---
 
@@ -125,8 +125,55 @@ Play with the numbers. Too strict and the bot refuses random traders by bad luck
 
 ---
 
+## Part 4 (optional). `on_news(v_low, v_high, prior_high)`: remember the hand across streets
+
+### The problem
+
+Without this method, the game builds a fresh house bot on the turn and on the river. Say three traders buy on the flop and your bot climbs from $50 to $63. The turn card lands and a brand-new house bot starts at the new public price, maybe $54. It has forgotten those buys, so a smart player can buy on the flop, let the house climb, and buy again cheaper after it resets.
+
+### The idea
+
+Split what your bot believes into two parts:
+
+1. **What the public news says**: the new `prior_high` the game hands you for this street.
+2. **What order flow told it**: how much the trades so far moved its belief.
+
+Bayes' rule makes the second part easy to carry, if you work in **odds** instead of probabilities. Odds = p / (1 − p). Each trade multiplies the odds by a fixed factor (P(side | spike) / P(side | normal)), so all the trades this hand add up to one number:
+
+**flow** = (odds now) ÷ (odds you started with)
+
+When news arrives, start from the new public odds and multiply the flow back in:
+
+new odds = odds(new prior_high) × flow, then p = odds / (1 + odds)
+
+### What the method does
+
+- `on_news(v_low, v_high, prior_high)`: replace v_low and v_high with the new ones, and set p from the formula above.
+- Don't touch mu.
+
+The catch: flow has to survive more than one street (flop trades still count on the river). The simplest clean version: keep `self.flow = 1.0` in `__init__`, multiply it in `on_trade` by the likelihood ratio of that trade, and always compute p as `odds(prior) · flow` turned back into a probability. Then `on_news` only swaps v_low, v_high and prior, and flow carries over by itself.
+
+### Worked example (continues Part 1)
+
+Flop: v_low = 30, v_high = 250, p = 0.1, mu = 0.2. One buy, so p = 1/7 (from Part 1).
+
+- flow = odds(1/7) ÷ odds(0.1) = (1/6) ÷ (1/9) = **1.5** (that's just P(buy | spike) / P(buy | normal) = 0.6 / 0.4)
+
+Turn: the public price moves to $70, and the game calls `on_news(42, 280, 0.1176)` (0.1176 = 28/238).
+
+- new odds = (28/210) × 1.5 = 0.2, so **p = 1/6 ≈ 0.1667**
+- quotes with Part 1's formulas: **bid ≈ 70.00, ask ≈ 96.92**
+
+Compare a fresh house bot at the same news (p = 0.1176): bid ≈ 61.43, ask ≈ 81.67. Your bot quotes higher because it remembers the flop buy.
+
+### How the game uses it
+
+The engine checks whether your bot has `on_news`. If it does, it calls it on the turn and the river and keeps the same bot object. If it doesn't (or it raises `NotImplementedError`), it falls back to a fresh house bot per street, so nothing breaks while you build. A new hand (new hour) always starts a fresh house bot at the flop.
+
+---
+
 ## How you'll know it works
 
 1. Part 1: run the worked example by hand in a Python shell and get 45.17 / 61.43, then 52.00 / 74.00.
-2. `streamlit run app.py`, pick "Bayesian bot (yours)", and play Apr 7. The quotes should drift up during the hour when traders buy.
+2. `streamlit run app.py`, pick "Bayesian (yours)", and play Apr 7. The quotes should drift up during the hour when traders buy.
 3. Part 2: win a few hours in a row and watch your meter climb while the random traders' meters sink.

@@ -1,5 +1,6 @@
 """Game mechanics: random traders, the player's private signal, trading, settlement,
-and the bot's PnL split. No bot logic lives here; it all goes through bot.py.
+and the house's PnL split. The house is the market-making bot (like the house in blackjack).
+No house logic lives here; it all goes through bot.py.
 
 One hand = one delivery hour, played in three betting rounds ("streets"):
 
@@ -14,11 +15,12 @@ One hand = one delivery hour, played in three betting rounds ("streets"):
   SHOWDOWN reveals this hour's real-time price, and every trade settles against it.
 
 Each street:
-  1. A fresh market maker is created from that street's public info. (New public news
-     resets the bot's prior, as in Glosten-Milgrom. It doesn't carry order-flow learning
-     across streets; that's a stated simplification.)
+  1. The house hears the street's new public info. If the house's class has an
+     on_news(v_low, v_high, prior_high) method (BOT_SPEC Part 4), it updates in place and
+     keeps what it learned from order flow earlier in the hand. If not, a fresh house bot is
+     created from the new public info (order-flow learning resets each street).
   2. Random traders act in random order around the table; the player gets a slot.
-  3. Every unit traded is a separate trade, so the bot re-quotes after each one.
+  3. Every unit traded is a separate trade, so the house re-quotes after each one.
 After the river, every trade from all three streets settles at the real-time price,
 and the suspicion tracker learns, per trader, whether their trading made money.
 
@@ -64,12 +66,12 @@ class HourResult:
 
 
 def trade_pnl(side, price, settle):
-    """PnL for the TRADER of one unit. The bot gets the negative."""
+    """PnL for the TRADER of one unit. The house gets the negative."""
     return (settle - price) if side == "buy" else (price - settle)
 
 
 def scenarios(fair):
-    """The two price scenarios the bot reasons over, built around a public fair value.
+    """The two price scenarios the house reasons over, built around a public fair value.
     Returns (v_low, v_high, prior_high) with prior_high*v_high + (1-prior_high)*v_low == fair."""
     low_gap = max(LOW_GAP_MIN, LOW_GAP_FRAC * abs(fair))
     high_gap = max(HIGH_GAP_MIN, HIGH_GAP_FRAC * abs(fair))
@@ -136,10 +138,22 @@ class Game:
         try:
             return self.maker_cls(*args)
         except NotImplementedError:
-            msg = f"{self.maker_name} isn't written yet, so the Naive bot is standing in."
+            msg = f"{self.maker_name} isn't written yet, so the Naive bot is playing the house."
             if msg not in self.notes:
                 self.notes.append(msg)
             return botlib.NaiveMaker(*args)
+
+    def _news(self, fair):
+        """New street, same hand: let the house update in place if it knows how
+        (on_news, BOT_SPEC Part 4). Otherwise start a fresh house bot from the new info."""
+        on_news = getattr(self.maker, "on_news", None)
+        if on_news is not None:
+            try:
+                on_news(*scenarios(fair))
+                return self.maker
+            except NotImplementedError:
+                pass
+        return self._new_maker(fair)
 
     def quote_for(self, trader):
         bid, ask = self.maker.quotes()
@@ -168,7 +182,7 @@ class Game:
         self.cur.open_bid, self.cur.open_ask = self.maker.quotes()
 
     def next_street(self):
-        """Deal the next street: new public info, fresh bot prior, new betting order.
+        """Deal the next street: new public info for the house, new betting order.
         Returns the street name, or None if the river is already done."""
         i = -1 if self.street is None else STREETS.index(self.street)
         if i + 1 >= len(STREETS):
@@ -176,7 +190,8 @@ class Game:
         self.street = STREETS[i + 1]
         fair = self.public_fair(self.row, self.street)
         self.cur.fair_by_street[self.street] = fair
-        self.maker = self._new_maker(fair)
+        self.maker = self._news(fair) if self.maker is not None and self.street != STREETS[0] \
+            else self._new_maker(fair)
 
         arrivals = [(tid, "buy" if self.rng.random() < 0.5 else "sell")
                     for tid in self.random_ids if self.rng.random() < self.trade_prob]
@@ -262,11 +277,11 @@ class Game:
                 "day-ahead": r.da_price,
                 "public fair": res.fair_by_street.get("river", r.public_fair),
                 "real-time": res.rt_price,
-                "bot bid (close)": res.close_bid,
-                "bot ask (close)": res.close_ask,
+                "house bid (close)": res.close_bid,
+                "house ask (close)": res.close_ask,
                 "your PnL": res.player_pnl,
-                "bot PnL vs random": res.bot_pnl_vs_random,
-                "bot PnL vs you": res.bot_pnl_vs_player,
+                "house PnL vs random": res.bot_pnl_vs_random,
+                "house PnL vs you": res.bot_pnl_vs_player,
             })
         return pd.DataFrame(rows)
 
@@ -276,9 +291,9 @@ class Game:
             return {"player": 0.0, "bot": 0.0, "bot_vs_random": 0.0, "bot_vs_player": 0.0}
         return {
             "player": h["your PnL"].sum(),
-            "bot": h["bot PnL vs random"].sum() + h["bot PnL vs you"].sum(),
-            "bot_vs_random": h["bot PnL vs random"].sum(),
-            "bot_vs_player": h["bot PnL vs you"].sum(),
+            "bot": h["house PnL vs random"].sum() + h["house PnL vs you"].sum(),
+            "bot_vs_random": h["house PnL vs random"].sum(),
+            "bot_vs_player": h["house PnL vs you"].sum(),
         }
 
     def explain(self, res: HourResult) -> str:
@@ -288,10 +303,10 @@ class Game:
         parts = [f"Showdown: real-time settled at ${res.rt_price:,.2f}."]
         f = res.fair_by_street
         if f:
-            parts.append("The bot's public price went " + " → ".join(
+            parts.append("The house's public price went " + " → ".join(
                 f"{s} ${f[s]:,.0f}" for s in STREETS if s in f) + ".")
         if refused:
-            parts.append("The bot refused to trade with you at least once. It thinks you're informed.")
+            parts.append("The house refused to deal you in at least once. It thinks you're informed.")
         if mine:
             buys = sum(t.side == "buy" for t in mine)
             sells = len(mine) - buys
@@ -299,6 +314,6 @@ class Game:
             parts.append(f"You {did} unit(s) and made ${res.player_pnl:,.2f}.")
         else:
             parts.append("You checked every street.")
-        parts.append(f"The bot earned ${res.bot_pnl_vs_random:,.2f} from random traders "
+        parts.append(f"The house earned ${res.bot_pnl_vs_random:,.2f} from random traders "
                      f"and ${res.bot_pnl_vs_player:,.2f} from you.")
         return " ".join(parts)

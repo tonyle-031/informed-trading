@@ -84,7 +84,7 @@ def table_html(r, prev_rt, signal, revealed_rt, totals, hour_label):
             if revealed_rt is not None else back("Showdown"))
     pot = (f'<div class="pot"><div class="chip"><span class="dot" style="background:#c9a227"></span>'
            f'You {money(totals["player"])}</div><div class="chip"><span class="dot" style="background:#3a6ea5">'
-           f'</span>Bot {money(totals["bot"])}</div></div>')
+           f'</span>House {money(totals["bot"])}</div></div>')
     return (f'<div class="felt"><div class="felt-title">{hour_label}</div><div class="row">'
             f'{stage("Flop", flop)}{stage("Turn", turn)}{stage("River", river)}'
             f'{stage("Your hand", hole)}{stage("Showdown", show)}</div>{pot}</div>')
@@ -112,9 +112,9 @@ CSS += """
   border:12px solid #5b3a1e;box-shadow:inset 0 0 50px rgba(0,0,0,.5),0 8px 20px rgba(0,0,0,.25)}
 .ptable .center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
   display:flex;flex-direction:column;align-items:center;gap:10px;color:#f3f3ee;width:62%}
-.dealer{background:rgba(0,0,0,.35);border-radius:999px;padding:6px 16px;font-weight:600;font-size:.95rem;
+.house{background:rgba(0,0,0,.35);border-radius:999px;padding:6px 16px;font-weight:600;font-size:.95rem;
   white-space:nowrap}
-.dealer b{color:#f2c14e}
+.house b{color:#f2c14e}
 .hl{font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;opacity:.75}
 .card.sm{width:76px;height:108px;padding:4px}
 .card.sm .val{font-size:1.02rem}.card.sm .lbl{font-size:.6rem;margin-top:4px}
@@ -172,17 +172,17 @@ def poker_table_html(r, prev_rt, revealed_rt, quote, seats, hour_label, totals, 
              if shown >= 3 else back("River", "sm"))
     show = (card(money(revealed_rt), "Real-time settle", "price", extra="sm show")
             if revealed_rt is not None else back("Showdown", "show sm"))
-    q = (f'Bot quotes &nbsp;bid <b>${quote[0]:,.2f}</b> / ask <b>${quote[1]:,.2f}</b>'
-         if quote else "Market-making bot")
+    q = (f'House quotes &nbsp;bid <b>${quote[0]:,.2f}</b> / ask <b>${quote[1]:,.2f}</b>'
+         if quote else "The house")
     street_txt = (f"{street.upper()} betting" if street else "SHOWDOWN")
     fair_txt = f' · public price <b>${fair:,.0f}</b>' if fair is not None else ""
     center = (f'<div class="center"><div class="hl">{hour_label} · {street_txt}</div>'
-              f'<div class="dealer">🤖 {q}{fair_txt}</div>'
+              f'<div class="house">🎩 {q}{fair_txt}</div>'
               f'<div class="row">{stage("Flop", flop)}{stage("Turn", turn)}{stage("River", river)}'
               f'{stage("Showdown", show)}</div>'
               f'<div class="pot" style="margin-top:4px"><div class="chip"><span class="dot" style="background:#c9a227">'
               f'</span>You {money(totals["player"])}</div><div class="chip"><span class="dot" style="background:#3a6ea5">'
-              f'</span>Bot {money(totals["bot"])}</div></div></div>')
+              f'</span>House {money(totals["bot"])}</div></div></div>')
     n = len(seats)
     seat_divs = "".join(seat_html(s, *_seat_xy(i, n)) for i, s in enumerate(seats))
     return f'<div class="ptable"><div class="oval"></div>{center}{seat_divs}</div>'

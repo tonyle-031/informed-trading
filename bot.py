@@ -70,16 +70,20 @@ class SuspicionTracker:
         return self.scores.get(trader_id, self.prior)
 
     def update(self, trader_id, won):
-        # TODO: Bayes update of P(informed) for this trader after one trade
-        #       that either made money (won=True) or lost money (won=False).
-        pass
+        s = self.prob(trader_id)
+        if won:
+            a, b = self.q_inf, self.q_rand
+        else:
+            a, b = 1 - self.q_inf, 1 - self.q_rand
+        self.scores[trader_id] = a * s / (a * s + b * (1 - s))
 
 
 def widen_for_suspicion(bid, ask, p_informed):
-    """How the bot treats a trader it suspects. YOUR CODE (BOT_SPEC.md part 3).
-    Return (bid, ask) for that trader, or None to refuse to trade with them.
-    Stub: treat everyone the same."""
-    return bid, ask
+    if p_informed > 0.8:
+        return None
+    mid, half = (bid + ask) / 2, (ask - bid) / 2
+    half *= 1 + 3 * p_informed
+    return mid - half, mid + half
 
 
 MAKERS = {"Naive bot": NaiveMaker, "Bayesian bot (yours)": BayesianMaker}

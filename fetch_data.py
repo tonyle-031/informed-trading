@@ -1,10 +1,18 @@
 """Pull ERCOT data for the game days and save to data/raw/.
 
-Run from the project folder:  python fetch_data.py
+Run from the project folder:
+    python fetch_data.py                          # the default game days
+    python fetch_data.py 2024-08-20 2025-01-05    # any days you like (YYYY-MM-DD)
+Then run  python build_game_data.py  to turn the raw files into game days.
+
+Days already in data/raw/ are skipped (delete their files to re-pull). ERCOT rate-limits
+fast calls, so the script waits a few seconds between requests: a day takes about a minute.
 Needs .env with ERCOT_API_USERNAME, ERCOT_API_PASSWORD, ERCOT_PUBLIC_API_SUBSCRIPTION_KEY.
 """
 
 import os
+import sys
+import time
 import traceback
 
 import pandas as pd
@@ -16,9 +24,9 @@ import gridstatus  # noqa: E402
 from gridstatus.ercot_api.ercot_api import ErcotAPI  # noqa: E402
 
 HUB = "HB_NORTH"
-DAYS = ["2025-04-06", "2025-04-07", "2026-08-23"]
-# Older day used only to test how far back the forecast archive goes
-ARCHIVE_PROBE_DAY = "2023-08-17"
+DEFAULT_DAYS = ["2025-04-06", "2025-04-07", "2026-08-23"]
+DAYS = sys.argv[1:] or DEFAULT_DAYS
+PAUSE = 8  # seconds between API calls (ERCOT returns HTTP 429 if you go faster)
 
 OUT = os.path.join("data", "raw")
 os.makedirs(OUT, exist_ok=True)
@@ -36,6 +44,7 @@ def save(df, name):
 
 def attempt(name, fn):
     print(f"-> {name}")
+    time.sleep(PAUSE)
     try:
         df = fn()
         if df is None or len(df) == 0:
@@ -57,7 +66,15 @@ def hub_only(df):
 
 
 for day in DAYS:
-    d = pd.Timestamp(day)
+    try:
+        d = pd.Timestamp(day)
+    except ValueError:
+        print(f"Skipping '{day}': use YYYY-MM-DD")
+        continue
+    day = d.strftime("%Y-%m-%d")
+    if os.path.exists(os.path.join(OUT, f"{day.replace('-', '')}_da_price.csv")):
+        print(f"{day}: already in {OUT}, skipping")
+        continue
     nxt = d + pd.Timedelta(days=1)
     prev = d - pd.Timedelta(days=1)
     tag = day.replace("-", "")
@@ -82,15 +99,6 @@ for day in DAYS:
     )
     # Actual load by weather zone for the day
     attempt(f"{tag}_load_actual", lambda: api.get_load_by_weather_zone(d, nxt))
-
-# Archive depth probe
-p = pd.Timestamp(ARCHIVE_PROBE_DAY)
-attempt(
-    "probe_2023_wind_vintage",
-    lambda: api.get_wind_actual_and_forecast_hourly(
-        p - pd.Timedelta(hours=15), p - pd.Timedelta(hours=14)
-    ),
-)
 
 print("\n=== SUMMARY ===")
 for name, status, n in results:

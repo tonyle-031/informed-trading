@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 import bot as botlib
+import narrator
 from engine import Game
 
 GAME_DIR = os.path.join("data", "game")
@@ -39,6 +40,9 @@ with st.sidebar:
     noise = st.slider("Your signal noise", 0.0, 1.0, 0.25, 0.05,
                       help="0 = you see the real price exactly. Higher = fuzzier.")
     seed = st.number_input("Seed", 0, 10_000, 7)
+    narrate_on = st.toggle("Voice narrator (ElevenLabs)", value=False,
+                           disabled=not narrator.available(),
+                           help="Reads the recap after each hour. Needs ELEVENLABS_API_KEY in .env.")
     if st.button("New game", type="primary") or "game" not in st.session_state:
         st.session_state.game = Game(load_day(day), maker_name, mu, n_random,
                                      signal_noise=noise, seed=int(seed))
@@ -138,7 +142,14 @@ if st.session_state.phase == "trade":
 # ---- reveal --------------------------------------------------------------------------
 if st.session_state.phase == "reveal":
     res = st.session_state.last
-    st.success(g.explain(res))
+    recap = g.explain(res)
+    st.success(recap)
+    if narrate_on:
+        audio = narrator.narrate(recap)
+        if audio:
+            st.audio(audio, format="audio/mp3", autoplay=True)
+        else:
+            st.caption("Narrator couldn't reach ElevenLabs, so no audio this hour.")
     tape = pd.DataFrame([{
         "trader": ("YOU " if x.trader == g.player_id else "") + x.trader,
         "side": x.side, "price": None if x.refused else round(x.price, 2),

@@ -17,6 +17,10 @@ streamlit run app.py
 
 To pull more days: copy `.env.example` to `.env`, fill in your free ERCOT Public API login (apiexplorer.ercot.com), then run `python fetch_data.py` and `python build_game_data.py`.
 
+## Voice narrator (optional)
+
+Put `ELEVENLABS_API_KEY` in `.env`, then flip **Voice narrator** on in the sidebar. It reads the recap after each hour. Clips are cached in `data/audio/`, so play your demo run once beforehand and the live demo needs no network. Test your key with `python narrator.py`.
+
 ## Files
 
 | File | Who | What |
@@ -25,6 +29,7 @@ To pull more days: copy `.env.example` to `.env`, fill in your free ERCOT Public
 | `build_game_data.py` | done | makes one 24-hour game file per day in `data/game/` |
 | `engine.py` | done | random traders, your private signal, trading, settlement, PnL split |
 | `app.py` | done | the Streamlit game |
+| `narrator.py` | done | optional ElevenLabs voice for the recaps |
 | `bot.py` | **Tristan** | the market maker's brain: `BayesianMaker`, `SuspicionTracker`, `widen_for_suspicion` |
 | `BOT_SPEC.md` | read first | what each bot piece does, with worked examples |
 

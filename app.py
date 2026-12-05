@@ -8,6 +8,7 @@ import streamlit as st
 
 import bot as botlib
 import narrator
+import table
 from engine import Game
 
 GAME_DIR = os.path.join("data", "game")
@@ -17,7 +18,8 @@ DAY_LABELS = {
     "20260823": "Aug 23, 2026: wind misses forecast",
 }
 
-st.set_page_config(page_title="Informed Trader", page_icon="⚡", layout="wide")
+st.set_page_config(page_title="Informed Trader", page_icon="♠", layout="wide")
+st.markdown(table.CSS, unsafe_allow_html=True)
 
 
 @st.cache_data
@@ -51,9 +53,10 @@ with st.sidebar:
 
 g: Game = st.session_state.game
 
-st.title("⚡ Informed Trader")
-st.caption("You have a private read on ERCOT's real-time power price. Trade against a market-making "
-           "bot without getting caught. Every trade settles at the hour's real-time price (HB_NORTH).")
+st.title("♠ Informed Trader")
+st.caption("Texas Hold'em, on Texas power. The community cards are public and the bot sees them too. "
+           "Your hole card is a private read on this hour's ERCOT real-time price. Bet against the market-making "
+           "bot without giving away your tells. Every trade settles at the showdown price (HB_NORTH).")
 for note in g.notes:
     st.info(note)
 
@@ -82,31 +85,16 @@ if st.session_state.phase == "reveal" and st.session_state.last is not None:
 else:
     r = g.row
     shown_idx = g.idx
-left, right = st.columns([3, 2])
+prev = g.hours[g.hours.hour == int(r.hour) - 1]
+prev_rt = float(prev.rt_price.iloc[0]) if len(prev) else None
+revealed = float(r.rt_price) if st.session_state.phase == "reveal" else None
+label = f"Hour {int(r.hour):02d}:00  ·  hand {shown_idx + 1} of {len(g.hours)}  ·  you are {g.player_id}"
+st.markdown(table.table_html(r, prev_rt, g.signal, revealed, g.totals(), label), unsafe_allow_html=True)
 
-with left:
-    st.subheader(f"Hour {int(r.hour):02d}:00 ({shown_idx + 1} of {len(g.hours)})")
-    t = g.totals()
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Your PnL", f"${t['player']:,.0f}")
-    m2.metric("Bot PnL", f"${t['bot']:,.0f}")
-    m3.metric("You are", g.player_id)
-
-    hist = g.history()
-    if not hist.empty:
+hist = g.history()
+if not hist.empty:
+    with st.expander("Price history so far"):
         st.line_chart(hist.set_index("hour")[["day-ahead", "public fair", "real-time"]])
-
-with right:
-    st.markdown("**Public info (the bot sees this too)**")
-    p1, p2 = st.columns(2)
-    p1.metric("Day-ahead price", f"${r.da_price:,.2f}")
-    p2.metric("Public fair value", f"${r.public_fair:,.2f}")
-    w1, w2 = st.columns(2)
-    w1.metric("Wind fcst at 10 AM yesterday", f"{r.wind_fcst_dam / 1000:,.1f} GW")
-    w2.metric("Latest wind fcst", f"{r.wind_fcst_latest / 1000:,.1f} GW",
-              delta=f"{(r.wind_fcst_latest - r.wind_fcst_dam) / 1000:+.1f} GW")
-    st.markdown("**Your private signal**")
-    st.metric("Your weather desk expects", f"${g.signal:,.0f}")
 
 # ---- trading ---------------------------------------------------------------------
 if st.session_state.phase == "trade":
@@ -123,15 +111,15 @@ if st.session_state.phase == "trade":
             st.rerun()
     else:
         bid, ask = q
-        st.markdown(f"### Bot quotes you: bid **${bid:,.2f}**  /  ask **${ask:,.2f}**")
-        size = st.select_slider("Size (units)", [1, 2, 3], value=1)
+        st.markdown(f"### The bot deals you a quote: bid **${bid:,.2f}**  /  ask **${ask:,.2f}**")
+        size = st.select_slider("Bet size (units)", [1, 2, 3], value=1)
         b1, b2, b3 = st.columns(3)
         action = None
-        if b1.button(f"BUY at ${ask:,.2f}", width="stretch"):
+        if b1.button(f"BUY (bet up) at ${ask:,.2f}", width="stretch"):
             action = "buy"
-        if b2.button(f"SELL at ${bid:,.2f}", width="stretch"):
+        if b2.button(f"SELL (bet down) at ${bid:,.2f}", width="stretch"):
             action = "sell"
-        if b3.button("Pass", width="stretch"):
+        if b3.button("Fold (pass)", width="stretch"):
             action = "pass"
         if action:
             g.player_act(None if action == "pass" else action, size)
@@ -158,14 +146,11 @@ if st.session_state.phase == "reveal":
     if not tape.empty:
         with st.expander("Trade tape for this hour"):
             st.dataframe(tape, hide_index=True, width="stretch")
-    if st.button("Next hour ▶", type="primary"):
+    if st.button("Deal next hand ▶", type="primary"):
         st.session_state.phase = "start"
         st.rerun()
 
-# ---- suspicion meters -------------------------------------------------------------------
+# ---- tells: the bot's read on every seat ------------------------------------------------
 st.divider()
-st.markdown("**Bot's suspicion meters: P(informed) per trader**")
-cols = st.columns(len(g.trader_ids))
-for c, tid in zip(cols, g.trader_ids):
-    p = g.tracker.prob(tid)
-    c.progress(min(max(p, 0.0), 1.0), text=f"{tid}{' (you)' if tid == g.player_id else ''}: {p:.0%}")
+st.markdown("**The bot's read on each seat: P(informed).** Green looks random, red looks like a shark.")
+st.markdown(table.seats_html(g.trader_ids, g.player_id, g.tracker.prob), unsafe_allow_html=True)

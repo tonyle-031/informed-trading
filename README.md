@@ -1,8 +1,8 @@
 # Informed Trader
 
-![Spike hour on Apr 7, 2025](docs/screenshot.png)
+![Showdown on the Apr 7, 2025 spike hour](docs/screenshot.png)
 
-A playable market on real ERCOT power prices. You get a private read on the real-time price and trade against a market-making bot that tries to work out whether you're informed.
+Texas Hold'em, on Texas power. A playable market on real ERCOT power prices. You get a private read on the real-time price and trade against a market-making bot that tries to work out whether you're informed.
 
 ## Run it
 
@@ -29,6 +29,7 @@ Put `ELEVENLABS_API_KEY` in `.env`, then flip **Voice narrator** on in the sideb
 | `build_game_data.py` | done | makes one 24-hour game file per day in `data/game/` |
 | `engine.py` | done | random traders, your private signal, trading, settlement, PnL split |
 | `app.py` | done | the Streamlit game |
+| `table.py` | done | poker-table look (cards, chips, seats) |
 | `narrator.py` | done | optional ElevenLabs voice for the recaps |
 | `bot.py` | **Tristan** | the market maker's brain: `BayesianMaker`, `SuspicionTracker`, `widen_for_suspicion` |
 | `BOT_SPEC.md` | read first | what each bot piece does, with worked examples |

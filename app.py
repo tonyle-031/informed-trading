@@ -30,8 +30,8 @@ of the hand, that hour's real price is revealed (the showdown), and every trade 
 - **Ask:** what you pay to buy. If you buy, you win when the real price ends up above the ask.
 - **Bid:** what you get when you sell. If you sell, you win when the real price ends up below the bid.
 
-**Your hole card.** Before the flop, you get a private read on where this hour's price will settle, from your
-own weather desk. It's close but not exact. Nobody else sees it, including the house. That's your edge.
+**Your hole card.** Before the flop, you get your price forecast: a private read on where this hour's price
+will settle, from your own weather model. It's close but not exact. Nobody else sees it, including the house. That's your edge.
 
 **How a hand plays.**
 1. **Flop:** three public cards: the day-ahead price, the wind forecast, and the load forecast. The house sees

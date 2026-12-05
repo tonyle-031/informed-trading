@@ -4,7 +4,7 @@ Mapping (Texas Hold'em, on Texas power):
   Flop   = day-ahead price, wind forecast at the 10 AM deadline, load forecast
   Turn   = latest wind forecast (posted just before the hour)
   River  = last hour's real-time price
-  Hole   = your weather desk's private read on this hour's price
+  Hole   = your private price forecast for this hour (from your own weather model)
   Showdown = this hour's real-time price, revealed after you act
 """
 
@@ -79,7 +79,7 @@ def table_html(r, prev_rt, signal, revealed_rt, totals, hour_label):
     d = (r.wind_fcst_latest - r.wind_fcst_dam) / 1000
     turn = card(f"{r.wind_fcst_latest / 1000:,.1f} GW", "Latest wind fcst", "wind", delta=f"{d:+.1f} GW")
     river = card(money(prev_rt) if prev_rt is not None else "n/a", "Last hour real-time", "price")
-    hole = card(money(signal), "Your weather desk", "hole", extra="hole")
+    hole = card(money(signal), "Your price forecast", "hole", extra="hole")
     show = (card(money(revealed_rt), "Real-time settle", "price", extra="show")
             if revealed_rt is not None else back("Showdown"))
     pot = (f'<div class="pot"><div class="chip"><span class="dot" style="background:#c9a227"></span>'
@@ -190,4 +190,6 @@ def poker_table_html(r, prev_rt, revealed_rt, quote, seats, hour_label, totals, 
 
 def hand_html(signal):
     return (f'<div class="hand"><div class="stage"><div class="stage-label" style="opacity:.8">Your hand</div>'
-            f'{card(money(signal), "Your weather desk: private price read", "hole", extra="hole lg")}</div></div>')
+            f'{card(money(signal), "Your price forecast", "hole", extra="hole lg")}'
+            f'<div style="font-size:.78rem;opacity:.75;margin-top:6px;text-align:center">'
+            f'from your private weather model<br>close to the real price, not exact</div></div></div>')

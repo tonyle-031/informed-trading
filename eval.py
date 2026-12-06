@@ -41,10 +41,6 @@ CATCH = 0.5  # suspicion above this counts as "caught"
 
 
 # ---- scripted players ---------------------------------------------------------
-def sigma_from(signal, noise):
-    """The player's own guess at its signal's SD (same formula the engine uses,
-    with the signal standing in for the unknown real price)."""
-    return noise * abs(signal) + 10.0
 
 
 def obvious(g, quote, rng, noise):
@@ -59,7 +55,7 @@ def obvious(g, quote, rng, noise):
 
 def sneaky(g, quote, rng, noise):
     bid, ask = quote
-    s, sd = g.signal, sigma_from(g.signal, noise)
+    s, sd = g.signal, g.signal_sd()
     if rng.random() < 0.33:
         return None, 0
     if (s - ask) / sd > 1:

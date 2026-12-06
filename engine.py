@@ -24,7 +24,11 @@ Each street:
 After the river, every trade from all three streets settles at the real-time price,
 and the suspicion tracker learns, per trader, whether their trading made money.
 
-Your hole card (the private signal) is dealt before the flop and stays the same all hand.
+Your hand (the private signal) unfolds too: one private card per street. Each is a noisy
+read on this hour's real-time price, and each is sharper than the last (STREET_NOISE). The
+reads are nested: the river read is the truth plus a small error, the turn read adds more
+error on top of that, and the flop read adds more again. The cards also show your desk's
+real weather data (actual wind on the flop, actual demand on the turn).
 """
 
 from dataclasses import dataclass, field
@@ -33,11 +37,12 @@ import numpy as np
 import pandas as pd
 
 import bot as botlib
-from main.build_game_data import (HIGH_GAP_FRAC, HIGH_GAP_MIN, LOW_GAP_FRAC, LOW_GAP_MIN,
+from build_game_data import (HIGH_GAP_FRAC, HIGH_GAP_MIN, LOW_GAP_FRAC, LOW_GAP_MIN,
                              PRICE_PER_GW_SHORTFALL)
 
 STREETS = ["flop", "turn", "river"]
 RIVER_MOMENTUM = 0.5  # share of last hour's RT-DA gap that carries into this hour's fair value
+STREET_NOISE = {"flop": 1.6, "turn": 1.0, "river": 0.5}  # read error, as a multiple of the base noise
 
 
 @dataclass
@@ -106,7 +111,7 @@ class Game:
         self._queue_before: list = []
         self._queue_after: list = []
         self.sitting_out: list = []
-        self.signal = float("nan")
+        self.signals = {}  # street -> your private price read on that street
 
     # ---- helpers ---------------------------------------------------------
     @property
@@ -116,6 +121,20 @@ class Game:
     @property
     def row(self):
         return self.hours.iloc[self.idx]
+
+    @property
+    def signal(self):
+        """Your sharpest private read so far (this street's card)."""
+        if not self.signals:
+            return float("nan")
+        return self.signals.get(self.street or "river", self.signals["river"])
+
+    def signal_sd(self, street=None):
+        """How fuzzy a read is, as the player would estimate it (uses the read itself in
+        place of the unknown real price)."""
+        street = street or self.street or "river"
+        s = self.signals.get(street, self.signal)
+        return (self.signal_noise * abs(s) + 10.0) * STREET_NOISE[street]
 
     @property
     def last_street(self):
@@ -156,6 +175,8 @@ class Game:
         return self._new_maker(fair)
 
     def quote_for(self, trader):
+        # The quote ONE trader sees: the house prices them using their personal informed
+        # share (from suspicion, never below the house's base mu), then may refuse them.
         p = self.tracker.prob(trader)
         bid, ask = self.maker.quotes(botlib.mu_from_suspicion(p, floor=self.mu))
         return botlib.widen_for_suspicion(bid, ask, p)
@@ -167,6 +188,8 @@ class Game:
         else:
             bid, ask = q
             t = Trade(self.cur.hour, trader, side, ask if side == "buy" else bid, street=self.street)
+            # The house learns from the trade, weighting it by how informed it thinks this
+            # trader is: a suspected shark's buy moves the price more than a coin-flipper's.
             mu_i = botlib.mu_from_suspicion(self.tracker.prob(trader), floor=self.mu)
             self.maker.on_trade(side, mu_i)
         self.cur.trades.append(t)
@@ -176,9 +199,14 @@ class Game:
     def start_hour(self):
         r = self.row
         self.cur = HourResult(hour=int(r.hour))
-        # Hole card: a noisy look at the real price, dealt before the flop
+        # Your hand: nested noisy reads on the real price, sharper each street
         sigma = self.signal_noise * abs(r.rt_price) + 10.0
-        self.signal = float(r.rt_price + self.rng.normal(0, sigma))
+        m = STREET_NOISE
+        e_river = self.rng.normal(0, sigma * m["river"])
+        e_turn = e_river + self.rng.normal(0, sigma * np.sqrt(m["turn"] ** 2 - m["river"] ** 2))
+        e_flop = e_turn + self.rng.normal(0, sigma * np.sqrt(m["flop"] ** 2 - m["turn"] ** 2))
+        rt = float(r.rt_price)
+        self.signals = {"flop": rt + e_flop, "turn": rt + e_turn, "river": rt + e_river}
         self.street = None
         self.next_street()
         self.cur.open_bid, self.cur.open_ask = self.maker.quotes()
@@ -262,6 +290,7 @@ class Game:
                 self.cur.bot_pnl_vs_random -= p
 
         # Suspicion learns once per trader per hour: did their trading make money?
+        # (Random traders lose to the spread on average, so their suspicion drifts down.)
         for trader, pnl in per_trader.items():
             self.tracker.update(trader, pnl > 0)
 

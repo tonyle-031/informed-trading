@@ -132,3 +132,74 @@ def showdown_line(res, player_id):
         return (f"You sat this one out. The house still made {_money(res.bot_pnl_vs_random)} from the random "
                 f"traders, just by charging them the spread.")
     return "You sat this one out. The random traders got lucky against the house this time."
+
+
+# ---- opening rundown ---------------------------------------------------------------------
+INTRO = (
+    "Welcome to Informed Trader: Texas Hold'em, played on real Texas power prices. "
+    "Each hand is one real hour on the ERCOT grid. "
+    "The house is a market-making bot. It quotes everyone at the table a price to buy and a price to sell, "
+    "and every trade settles at that hour's real price, revealed at the showdown. "
+    "The cards on the table are public news, and the house sees them too. "
+    "Your hole card is private: your own weather desk's read on the hour. That's your edge. "
+    "Buy if you think the real price will beat the house's ask. Sell if you think it'll land below the bid. "
+    "But the house learns from every trade, and it remembers who keeps winning. "
+    "Win too obviously and it gives you worse prices, then stops dealing to you. "
+    "Take your edge, and hide in the noise."
+)
+
+
+# ---- the house thinking out loud ------------------------------------------------------------
+def _odds(p):
+    return f"{100 * p:.0f}%" if p >= 0.095 else f"{100 * p:.1f}%"
+
+
+def trade_line(t, p_before, p_after, q_before, q_after, suspicion, you=False):
+    """What one trade (or a run of the player's units) just told the house."""
+    who = "You" if you else t.trader
+    if t.refused:
+        return f"{who} tried to {t.side}, and the house refused. It's sure enough {'you are' if you else 'they are'} informed."
+    verb = ("bought" if t.side == "buy" else "sold") if you else ("buys" if t.side == "buy" else "sells")
+    mid_move = (q_after[0] + q_after[1]) / 2 - (q_before[0] + q_before[1]) / 2
+    direction = "up" if mid_move > 0 else "down"
+    if p_before is None or p_after is None:  # Naive house: no beliefs, just nudges
+        return (f"{who} {verb}. The naive house doesn't reason about why; it just nudges its prices "
+                f"{direction} {_money(abs(mid_move))}.")
+    reason = ("A buy is a little more likely when a spike is coming" if t.side == "buy"
+              else "A sell is a little more likely in a normal hour")
+    line = (f"{who} {verb}. {reason}, so the house's spike odds go from {_odds(p_before)} to "
+            f"{_odds(p_after)}, and its prices move {direction} {_money(abs(mid_move))}.")
+    if suspicion >= 0.2:
+        line += (f" It rates {'you' if you else t.trader} {100 * suspicion:.0f}% likely informed, so "
+                 f"{'your' if you else 'their'} trades move it more than a random trader's would.")
+    elif not you:
+        line += " It can't see whether that was a shark or a coin flip."
+    return line
+
+
+def player_trade_line(side, units, p_before, p_after, q_before, q_after, suspicion):
+    if side is None:
+        return "You check. No trade means no information, so the house learns nothing from you this street."
+    if q_before is None or q_after is None:
+        return ""
+    class _T:  # tiny stand-in so trade_line can be reused
+        refused = False
+    t = _T()
+    t.side, t.trader = side, "You"
+    line = trade_line(t, p_before, p_after, q_before, q_after, suspicion, you=True)
+    if units > 1:
+        line = line.replace("You bought.", f"You bought {units}.").replace("You sold.", f"You sold {units}.")
+        line += " Bigger bets are bigger tells."
+    return line
+
+
+def suspicion_line(p_before, p_after, traded):
+    if not traded:
+        return ""
+    if p_after > p_before + 1e-6:
+        return (f"After the showdown the house checks who made money. You did, so its suspicion of you "
+                f"rises from {100 * p_before:.0f}% to {100 * p_after:.0f}%.")
+    if p_after < p_before - 1e-6:
+        return (f"After the showdown the house checks who made money. You didn't, so its suspicion of you "
+                f"falls from {100 * p_before:.0f}% to {100 * p_after:.0f}%. Losing now and then is good cover.")
+    return ""

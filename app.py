@@ -96,7 +96,7 @@ with st.sidebar:
     if st.button("New game", type="primary") or "game" not in st.session_state:
         st.session_state.game = Game(load_day(day), maker_name, mu, n_random,
                                      signal_noise=noise, seed=int(seed))
-        st.session_state.phase = "start"
+        st.session_state.phase = "intro"
         st.session_state.last = None
         st.session_state.comments = []
 
@@ -182,6 +182,20 @@ def render(slot, active=None, show_quote=True):
 delay = 0.35 if fast else 0.9
 
 # ---- round flow ------------------------------------------------------------------------
+if st.session_state.phase == "intro":
+    if comm_mode == "Off":
+        st.session_state.phase = "start"
+    else:
+        st.markdown(table.commentary_html([comm.INTRO]), unsafe_allow_html=True)
+        if narrate_on:
+            clip = narrator.narrate(comm.INTRO)
+            if clip:
+                st.audio(clip, format="audio/mp3", autoplay=True)
+        if st.button("Deal the first hand ▶", type="primary"):
+            st.session_state.phase = "start"
+            st.rerun()
+        st.stop()
+
 if st.session_state.phase == "start":
     g.start_hour()
     st.session_state.phase = "dealing"
@@ -208,14 +222,21 @@ if st.session_state.phase == "dealing":
         show_comments()
         time.sleep(delay * 2)  # time to read the card's explanation
     q_before = g.maker.quotes()
+    street_line = list(st.session_state.comments)
     time.sleep(delay)  # let the newly dealt card land before anyone acts
     while g.pending_before():
         time.sleep(delay)
+        p0, q0 = getattr(g.maker, "p", None), g.maker.quotes()
         t = g.step()
         render(table_slot, active=t.trader)
+        if comm_mode == "Teach":  # the house thinking out loud, one trade at a time
+            st.session_state.comments = street_line + [comm.trade_line(
+                t, p0, getattr(g.maker, "p", None), q0, g.maker.quotes(), g.tracker.prob(t.trader))]
+            show_comments()
+            time.sleep(delay * 1.5)
     if comm_mode == "Teach":
         street_trades = [t for t in g.cur.trades if t.street == g.street]
-        st.session_state.comments.append(comm.flow_line(street_trades, q_before, g.maker.quotes()))
+        st.session_state.comments = street_line + [comm.flow_line(street_trades, q_before, g.maker.quotes())]
     if comm_mode != "Off":
         st.session_state.comments.append(comm.hint_line(
             g.signal, g.quote_for(g.player_id), g.signal_noise, g.tracker.prob(g.player_id)))
@@ -227,16 +248,28 @@ if st.session_state.phase == "dealing":
 if st.session_state.phase == "closing":
     render(table_slot)
     show_comments()
+    mine = list(st.session_state.get("comments", []))
     while g.pending_after():
         time.sleep(delay)
+        p0, q0 = getattr(g.maker, "p", None), g.maker.quotes()
         t = g.step()
         render(table_slot, active=t.trader)
+        if comm_mode == "Teach":
+            st.session_state.comments = mine + [comm.trade_line(
+                t, p0, getattr(g.maker, "p", None), q0, g.maker.quotes(), g.tracker.prob(t.trader))]
+            show_comments()
+            time.sleep(delay * 1.5)
     time.sleep(delay)
     if g.last_street:
+        susp_before = g.tracker.prob(g.player_id)
         st.session_state.last = g.finish_hour()
         st.session_state.phase = "reveal"
-        st.session_state.comments = ([comm.showdown_line(st.session_state.last, g.player_id)]
-                                     if comm_mode != "Off" else [])
+        res = st.session_state.last
+        traded = any(t.trader == g.player_id and not t.refused for t in res.trades)
+        lines = [comm.showdown_line(res, g.player_id)]
+        if comm_mode == "Teach":
+            lines.append(comm.suspicion_line(susp_before, g.tracker.prob(g.player_id), traded))
+        st.session_state.comments = [l for l in lines if l] if comm_mode != "Off" else []
     else:
         g.next_street()  # deal the turn / river: new public info for the house
         st.session_state.phase = "dealing"
@@ -276,7 +309,13 @@ with act_col:
             if b3.button("Check (pass)", width="stretch"):
                 action = "pass"
             if action:
-                g.player_act(None if action == "pass" else action, size)
+                side = None if action == "pass" else action
+                p0, q0 = getattr(g.maker, "p", None), g.maker.quotes()
+                g.player_act(side, size)
+                if comm_mode == "Teach":
+                    st.session_state.comments = [comm.player_trade_line(
+                        side, size, p0, getattr(g.maker, "p", None), q0, g.maker.quotes(),
+                        g.tracker.prob(g.player_id))]
                 st.session_state.phase = "closing"
                 st.rerun()
 

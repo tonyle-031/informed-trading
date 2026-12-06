@@ -1,7 +1,10 @@
 """Turn the raw ERCOT pulls in data/raw/ into one hour-by-hour game file per day.
 
 Run from the project folder:  python build_game_data.py
-Writes data/game/<YYYYMMDD>.csv with 24 rows (one per delivery hour).
+Writes one CSV per day with 24 rows (one per delivery hour):
+  game days (listed in days.py)  -> data/game/<YYYYMMDD>.csv   (what the game plays)
+  every other day                -> data/train/<YYYYMMDD>.csv  (for training models)
+Days within a day of a game day are skipped, so no model can peek at the game.
 
 Columns
 -------
@@ -33,8 +36,11 @@ import warnings
 import numpy as np
 import pandas as pd
 
+import days as daylib
+
 RAW = os.path.join("data", "raw")
 OUT = os.path.join("data", "game")
+TRAIN = os.path.join("data", "train")
 TZ = "US/Central"
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
@@ -159,13 +165,21 @@ def build_day(tag):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    os.makedirs(TRAIN, exist_ok=True)
     tags = sorted({os.path.basename(p).split("_")[0] for p in glob.glob(os.path.join(RAW, "*_da_price.csv"))})
     if not tags:
         print("No data/raw/*_da_price.csv files found. Run fetch_data.py first.")
         return
     for tag in tags:
+        if daylib.is_game_day(tag):
+            folder = OUT
+        elif daylib.too_close(tag):
+            print(f"{tag}: skipped, within {daylib.BUFFER_DAYS} day(s) of a game day (no peeking)")
+            continue
+        else:
+            folder = TRAIN
         g = build_day(tag)
-        path = os.path.join(OUT, f"{tag}.csv")
+        path = os.path.join(folder, f"{tag}.csv")
         g.to_csv(path, index=False)
         spike = g.loc[g["rt_price"].idxmax()]
         print(

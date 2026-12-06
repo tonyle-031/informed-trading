@@ -17,8 +17,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 API_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-DEFAULT_VOICE = "JBFqnCBsd6RMkjVDRZzb"  # the example voice from ElevenLabs' docs; swap freely
-MODEL_ID = "eleven_multilingual_v2"
+DEFAULT_VOICE = "JBFqnCBsd6RMkjVDRZzb"  # ElevenLabs' docs example voice. Pick an educational one from
+#   https://elevenlabs.io/app/voice-library?use_cases=informative_educational and set ELEVENLABS_VOICE_ID
+MODEL_ID = os.getenv("ELEVENLABS_MODEL_ID", "eleven_flash_v2_5")  # fast, low-latency model
 CACHE_DIR = os.path.join("data", "audio")
 
 

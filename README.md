@@ -17,9 +17,14 @@ streamlit run app.py
 
 To pull more days: copy `.env.example` to `.env`, fill in your free ERCOT Public API login (apiexplorer.ercot.com), then run `python fetch_data.py` and `python build_game_data.py`.
 
-## Voice narrator (optional)
+## Commentator and voice
 
-Put `ELEVENLABS_API_KEY` in `.env`, then flip **Voice narrator** on in the sidebar. It reads the recap after each hour. Clips are cached in `data/audio/`, so play your demo run once beforehand and the live demo needs no network. Test your key with `python narrator.py`.
+A table commentator (`commentator.py`) explains the game as you play. Pick a mode in the sidebar:
+- **Teach**: explains each new card, how the house moved its price after the other players' trades, a hint on your turn, and a lesson at the showdown.
+- **Hints**: only your turn and the showdown.
+- **Off**: silent.
+
+Lines are templates filled with the hand's real numbers. To hear them, put `ELEVENLABS_API_KEY` in `.env` and flip **Voice (ElevenLabs)** on. Pick a voice from the [educational voice library](https://elevenlabs.io/app/voice-library?use_cases=informative_educational) and set `ELEVENLABS_VOICE_ID`. The default model is `eleven_flash_v2_5` (fast). Clips are cached in `data/audio/`, so play the demo run once beforehand and the live demo replays instantly with no network. Test your key with `python narrator.py`.
 
 ## Files
 
@@ -34,6 +39,7 @@ Put `ELEVENLABS_API_KEY` in `.env`, then flip **Voice narrator** on in the sideb
 | `bot.py` | **Tristan** (Part 1), **Tony** (Parts 2-3) | the house's brain: `BayesianMaker`, `SuspicionTracker`, `widen_for_suspicion` |
 | `fit_spike_model.py` | Tony | learns P(spike) from public info on past days (training days only) |
 | `days.py` | shared | which days the game plays; the no-peeking rule |
+| `commentator.py` | Claude | the table commentator's lines (Teach / Hints / Off) |
 | `eval.py` | Claude | headless test harness: scripted players vs each house bot, thousands of hands |
 | `BOT_SPEC.md` | read first | what each house piece does, with worked examples |
 

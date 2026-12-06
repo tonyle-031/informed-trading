@@ -135,6 +135,11 @@ CSS += """
 .pseat.active{transform:translate(-50%,-50%) scale(1.12)}
 .pseat.active .av{box-shadow:0 0 0 5px #f2c14e,0 0 24px #f2c14e}
 .pseat.you .av{border-color:#f2c14e}
+.comm{background:#14231b;border:1px solid #2f5d43;border-radius:14px;padding:10px 16px;margin:8px 0 4px;
+  color:#e8efe9;font-size:.95rem;line-height:1.45}
+.comm .who{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#f2c14e;margin-bottom:4px}
+.comm p{margin:2px 0}
+.comm p.new{color:#fff;font-weight:600}
 .hand{display:flex;gap:18px;align-items:center}
 .hand .chips{display:flex;flex-direction:column;gap:8px}
 </style>
@@ -193,3 +198,11 @@ def hand_html(signal):
             f'{card(money(signal), "Your price forecast", "hole", extra="hole lg")}'
             f'<div style="font-size:.78rem;opacity:.75;margin-top:6px;text-align:center">'
             f'from your private weather model<br>close to the real price, not exact</div></div></div>')
+
+
+def commentary_html(lines):
+    """The commentator's bubble. The newest line is bold."""
+    if not lines:
+        return ""
+    body = "".join(f'<p class="{"new" if i == len(lines) - 1 else ""}">{l}</p>' for i, l in enumerate(lines))
+    return f'<div class="comm"><div class="who">🎙 Commentator</div>{body}</div>'

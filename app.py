@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 import bot as botlib
+import commentator as comm
 import narrator
 import table
 from engine import Game
@@ -85,14 +86,19 @@ with st.sidebar:
                       help="0 = you see the real price exactly. Higher = fuzzier.")
     seed = st.number_input("Seed", 0, 10_000, 7)
     fast = st.toggle("Fast deal", value=False, help="Speed up the other players' turns.")
-    narrate_on = st.toggle("Voice narrator (ElevenLabs)", value=False,
+    comm_mode = st.radio("Commentator", comm.MODES, horizontal=True,
+                         help="Teach: explains every card and price move. Hints: only your turn and "
+                              "the showdown. Off: silent.")
+    narrate_on = st.toggle("Voice (ElevenLabs)", value=False,
                            disabled=not narrator.available(),
-                           help="Reads the recap after each hour. Needs ELEVENLABS_API_KEY in .env.")
+                           help="Reads the commentator out loud on your turn and at the showdown. "
+                                "Needs ELEVENLABS_API_KEY in .env.")
     if st.button("New game", type="primary") or "game" not in st.session_state:
         st.session_state.game = Game(load_day(day), maker_name, mu, n_random,
                                      signal_noise=noise, seed=int(seed))
         st.session_state.phase = "start"
         st.session_state.last = None
+        st.session_state.comments = []
 
 g: Game = st.session_state.game
 
@@ -181,20 +187,46 @@ if st.session_state.phase == "start":
     st.session_state.phase = "dealing"
 
 table_slot = st.empty()
+comment_slot = st.empty()
+
+
+def show_comments():
+    comment_slot.markdown(table.commentary_html(st.session_state.get("comments", [])), unsafe_allow_html=True)
+
 
 if st.session_state.phase == "dealing":
     render(table_slot)
+    r = g.row
+    fair = g.cur.fair_by_street.get(g.street)
+    i = ["flop", "turn", "river"].index(g.street)
+    prev_fair = g.cur.fair_by_street.get(["flop", "turn", "river"][i - 1]) if i > 0 else None
+    prev_row = g.hours[g.hours.hour == int(r.hour) - 1]
+    st.session_state.comments = []
+    if comm_mode == "Teach":
+        st.session_state.comments.append(comm.street_line(
+            g.street, r, fair, prev_fair, prev_row.iloc[0] if len(prev_row) else None))
+        show_comments()
+        time.sleep(delay * 2)  # time to read the card's explanation
+    q_before = g.maker.quotes()
     time.sleep(delay)  # let the newly dealt card land before anyone acts
     while g.pending_before():
         time.sleep(delay)
         t = g.step()
         render(table_slot, active=t.trader)
+    if comm_mode == "Teach":
+        street_trades = [t for t in g.cur.trades if t.street == g.street]
+        st.session_state.comments.append(comm.flow_line(street_trades, q_before, g.maker.quotes()))
+    if comm_mode != "Off":
+        st.session_state.comments.append(comm.hint_line(
+            g.signal, g.quote_for(g.player_id), g.signal_noise, g.tracker.prob(g.player_id)))
+    show_comments()
     time.sleep(delay / 2)
     st.session_state.phase = "trade"
     st.rerun()
 
 if st.session_state.phase == "closing":
     render(table_slot)
+    show_comments()
     while g.pending_after():
         time.sleep(delay)
         t = g.step()
@@ -203,12 +235,20 @@ if st.session_state.phase == "closing":
     if g.last_street:
         st.session_state.last = g.finish_hour()
         st.session_state.phase = "reveal"
+        st.session_state.comments = ([comm.showdown_line(st.session_state.last, g.player_id)]
+                                     if comm_mode != "Off" else [])
     else:
         g.next_street()  # deal the turn / river: new public info for the house
         st.session_state.phase = "dealing"
     st.rerun()
 
 render(table_slot, active=g.player_id if st.session_state.phase == "trade" else None)
+if st.session_state.phase == "trade" or (st.session_state.phase == "reveal" and comm_mode != "Off"):
+    show_comments()
+if narrate_on and st.session_state.phase == "trade" and st.session_state.get("comments"):
+    clip = narrator.narrate(" ".join(st.session_state.comments))
+    if clip:
+        st.audio(clip, format="audio/mp3", autoplay=True)
 
 # ---- your seat: hand + actions -----------------------------------------------------------
 hand_col, act_col = st.columns([1, 2])
@@ -245,7 +285,7 @@ with act_col:
         recap = g.explain(res)
         st.success(recap)
         if narrate_on:
-            audio = narrator.narrate(recap)
+            audio = narrator.narrate(" ".join(st.session_state.get("comments", []) + [recap]))
             if audio:
                 st.audio(audio, format="audio/mp3", autoplay=True)
             else:

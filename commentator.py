@@ -137,18 +137,14 @@ def showdown_line(res, player_id):
 
 # ---- opening rundown ---------------------------------------------------------------------
 INTRO = (
-    "Welcome to Informed Trader: Texas Hold'em, played on real Texas power prices. "
-    "Each hand is one real hour on the ERCOT grid. "
-    "The house is a market-making bot. It quotes everyone at the table a price to buy and a price to sell, "
-    "and every trade settles at that hour's real price, revealed at the showdown. "
-    "The cards on the table are public news, and the house sees them too. "
-    "The flop is yesterday's day-ahead price, wind forecast and demand forecast. "
-    "The turn is the latest wind forecast, and the river is what last hour actually settled at. "
-    "Your hand is private: each street, your weather desk deals you a card with actual wind, then actual demand, "
-    "then a final call, and each one's price read is sharper than the last. That's your edge. "
-    "Buy if you think the real price will beat the house's ask. Sell if you think it'll land below the bid. "
+    "Welcome to Informed Trader: Texas Hold'em on real Texas power prices. "
+    "The house is a market-making bot. It quotes everyone a price to buy and a price to sell, "
+    "and every trade settles at the hour's real price at the showdown. "
+    "The table cards are public, and the house sees them: the flop is the day-ahead price and forecasts, "
+    "the turn is the latest wind forecast, and the river is last hour's price. "
+    "Your hand is private: your weather desk deals you a sharper price read every street. "
+    "Buy if you think the real price will beat the ask. Sell if it'll land below the bid. "
     "But the house learns from every trade, and it remembers who keeps winning. "
-    "Win too obviously and it gives you worse prices, then stops dealing to you. "
     "Take your edge, and hide in the noise."
 )
 

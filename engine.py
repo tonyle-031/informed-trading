@@ -175,6 +175,8 @@ class Game:
         return self._new_maker(fair)
 
     def quote_for(self, trader):
+        # The quote ONE trader sees: the house prices them using their personal informed
+        # share (from suspicion, never below the house's base mu), then may refuse them.
         p = self.tracker.prob(trader)
         bid, ask = self.maker.quotes(botlib.mu_from_suspicion(p, floor=self.mu))
         return botlib.widen_for_suspicion(bid, ask, p)
@@ -186,6 +188,8 @@ class Game:
         else:
             bid, ask = q
             t = Trade(self.cur.hour, trader, side, ask if side == "buy" else bid, street=self.street)
+            # The house learns from the trade, weighting it by how informed it thinks this
+            # trader is: a suspected shark's buy moves the price more than a coin-flipper's.
             mu_i = botlib.mu_from_suspicion(self.tracker.prob(trader), floor=self.mu)
             self.maker.on_trade(side, mu_i)
         self.cur.trades.append(t)
@@ -286,6 +290,7 @@ class Game:
                 self.cur.bot_pnl_vs_random -= p
 
         # Suspicion learns once per trader per hour: did their trading make money?
+        # (Random traders lose to the spread on average, so their suspicion drifts down.)
         for trader, pnl in per_trader.items():
             self.tracker.update(trader, pnl > 0)
 

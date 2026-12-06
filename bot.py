@@ -119,7 +119,7 @@ class SuspicionTracker:
             a, b = self.q_inf, self.q_rand
         else:
             a, b = 1 - self.q_inf, 1 - self.q_rand
-        # Bayes' rule. A win pushes suspicion up (0.8 > 0.5); a loss pulls it down (0.2 < 0.5).
+        # Bayes' rule. A win pushes suspicion up (0.75 > 0.5); a loss pulls it down (0.25 < 0.5).
         self.scores[trader_id] = a * s / (a * s + b * (1 - s))
 
 # Above this suspicion the house refuses to trade with someone at all.

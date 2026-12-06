@@ -206,7 +206,7 @@ class Game:
         e_turn = e_river + self.rng.normal(0, sigma * np.sqrt(m["turn"] ** 2 - m["river"] ** 2))
         e_flop = e_turn + self.rng.normal(0, sigma * np.sqrt(m["flop"] ** 2 - m["turn"] ** 2))
         rt = float(r.rt_price)
-        self.signals = {"flop": abs(rt + e_flop), "turn": abs(rt + e_turn), "river": abs(rt + e_river)}
+        self.signals = {"flop": rt + e_flop, "turn": rt + e_turn, "river": rt + e_river}
         self.street = None
         self.next_street()
         self.cur.open_bid, self.cur.open_ask = self.maker.quotes()

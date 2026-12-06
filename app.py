@@ -85,12 +85,6 @@ with st.sidebar:
     st.header("Setup")
     day = st.selectbox("Day", days, format_func=lambda d: DAY_LABELS.get(d, d))
     seed = st.number_input("Seed", 0, 10_000, 7)
-    if st.button("New game", type="primary") or "game" not in st.session_state:
-        st.session_state.game = Game(load_day(day), maker_name, mu, n_random,
-                                                signal_noise=noise, seed=int(seed))
-        st.session_state.phase = "intro"
-        st.session_state.last = None
-        st.session_state.comments = []
     maker_name = st.radio("The house plays", list(botlib.MAKERS), format_func=lambda n: n.replace(" bot", ""))
     mu = st.slider("Initial share of informed traders the house assumes", 0.05, 0.5, 0.15, 0.05)
     n_random = st.slider("Random traders per hour", 2, 10, 5, 1)
@@ -104,6 +98,12 @@ with st.sidebar:
                            disabled=not narrator.available(),
                            help="Reads the commentator out loud on your turn and at the showdown. "
                                 "Needs ELEVENLABS_API_KEY in .env.")
+    if st.button("New game", type="primary") or "game" not in st.session_state:
+        st.session_state.game = Game(load_day(day), maker_name, mu, n_random,
+                                     signal_noise=noise, seed=int(seed))
+        st.session_state.phase = "intro"
+        st.session_state.last = None
+        st.session_state.comments = []
     
 g: Game = st.session_state.game
 

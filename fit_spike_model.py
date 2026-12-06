@@ -36,7 +36,7 @@ import numpy as np
 import pandas as pd
 
 import days as daylib
-from main.build_game_data import PRICE_PER_GW_SHORTFALL
+from build_game_data import PRICE_PER_GW_SHORTFALL
 from engine import RIVER_MOMENTUM
 
 TRAIN_DIR = os.path.join("data", "train")

@@ -82,12 +82,11 @@ def flow_line(trades, q_before, q_after):
 
 
 # ---- your turn ------------------------------------------------------------------------
-def hint_line(signal, quote, noise, suspicion):
+def hint_line(signal, quote, sd, suspicion, street=None):
     """A nudge about the player's edge, in words, plus a warning if the house is onto them."""
     if quote is None:
         return refused_line()
     bid, ask = quote
-    sd = noise * abs(signal) + 10.0
     z_buy, z_sell = (signal - ask) / sd, (bid - signal) / sd
     if z_buy > 1:
         line = "Your forecast is way above the house's ask. That's a real edge, if you trust it."
@@ -101,6 +100,8 @@ def hint_line(signal, quote, noise, suspicion):
     else:
         line = ("Your forecast lands inside the house's spread. There's no edge here, "
                 "and checking is a perfectly good move.")
+    if street == "flop" and z_buy <= 1 and z_sell <= 1:
+        line += " Your read gets sharper on the turn and river, but the house learns too. Waiting is a bet as well."
     if suspicion > 0.5:
         line += " Careful: the house already suspects you, so your prices are worse than everyone else's."
     elif suspicion > 0.25:
@@ -141,7 +142,7 @@ INTRO = (
     "The house is a market-making bot. It quotes everyone at the table a price to buy and a price to sell, "
     "and every trade settles at that hour's real price, revealed at the showdown. "
     "The cards on the table are public news, and the house sees them too. "
-    "Your hole card is private: your own weather desk's read on the hour. That's your edge. "
+    "Your hand is private: your weather desk deals you a new read on the hour every street, sharper each time. That's your edge. "
     "Buy if you think the real price will beat the house's ask. Sell if you think it'll land below the bid. "
     "But the house learns from every trade, and it remembers who keeps winning. "
     "Win too obviously and it gives you worse prices, then stops dealing to you. "

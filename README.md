@@ -67,7 +67,7 @@ One hand is one hour of a real day, played in three betting rounds like Texas Ho
 | River | last hour's real-time price | + half of last hour's real-time vs day-ahead gap |
 | Showdown | this hour's real-time price | every trade from all three streets settles here |
 
-Your hole card (a noisy private read on the showdown price) is dealt before the flop. On each street the random traders act one at a time around the table, you get a turn (buy, sell, or check), and the house re-quotes after every trade. The house learns from order flow, and from who won after the hand.
+Your hand unfolds too: one private card per street (actual wind, actual demand, final call), each carrying a noisy price read that gets sharper every street. On each street the random traders act one at a time around the table, you get a turn (buy, sell, or check), and the house re-quotes after every trade. The house learns from order flow, and from who won after the hand.
 
 Suits: $ price, 🌬 wind, ⚡ load, 👁 your private read.
 

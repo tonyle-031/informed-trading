@@ -31,8 +31,10 @@ of the hand, that hour's real price is revealed (the showdown), and every trade 
 - **Ask:** what you pay to buy. If you buy, you win when the real price ends up above the ask.
 - **Bid:** what you get when you sell. If you sell, you win when the real price ends up below the bid.
 
-**Your hole card.** Before the flop, you get your price forecast: a private read on where this hour's price
-will settle, from your own weather model. It's close but not exact. Nobody else sees it, including the house. That's your edge.
+**Your hand.** Your weather desk deals you a private card every street: actual wind on the flop, actual
+demand on the turn, and a final call on the river. Each card carries a price read, and each read is sharper
+than the last (the ± tells you how fuzzy it is). Nobody else sees them, including the house. That's your edge.
+Bet early while the house hasn't moved, or wait for a sharper read: that's your call.
 
 **How a hand plays.**
 1. **Flop:** three public cards: the day-ahead price, the wind forecast, and the load forecast. The house sees
@@ -63,6 +65,8 @@ of you.
 
 st.set_page_config(page_title="Informed Trader", page_icon="♠", layout="wide")
 st.markdown(table.CSS, unsafe_allow_html=True)
+st.markdown("<style>.block-container{padding-top:1.6rem;padding-bottom:1rem}"
+            "h1{font-size:1.9rem !important;padding:0 !important}</style>", unsafe_allow_html=True)
 
 
 @st.cache_data
@@ -103,11 +107,9 @@ with st.sidebar:
 g: Game = st.session_state.game
 
 st.title("♠ Informed Trader")
-st.caption("Texas Hold'em, on Texas power. You play against the house, a market-making bot, like the house "
-           "in blackjack. The community cards are public and the house sees them too. Your hole card is a "
-           "private read on this hour's ERCOT real-time price. Bet against the house without giving away your "
-           "tells. Every trade settles at the showdown price (HB_NORTH).")
-with st.expander("How to play"):
+st.caption("Texas Hold'em, on Texas power. You vs the house, a market-making bot. Real ERCOT prices (HB_NORTH). "
+           "How to play is in the sidebar.")
+with st.sidebar.expander("How to play"):
     st.markdown(HOW_TO)
 for note in g.notes:
     st.info(note)
@@ -200,8 +202,9 @@ if st.session_state.phase == "start":
     g.start_hour()
     st.session_state.phase = "dealing"
 
-table_slot = st.empty()
-comment_slot = st.empty()
+table_col, side_col = st.columns([5, 3], gap="medium")
+table_slot = table_col.empty()
+comment_slot = side_col.empty()
 
 
 def show_comments():
@@ -239,7 +242,7 @@ if st.session_state.phase == "dealing":
         st.session_state.comments = street_line + [comm.flow_line(street_trades, q_before, g.maker.quotes())]
     if comm_mode != "Off":
         st.session_state.comments.append(comm.hint_line(
-            g.signal, g.quote_for(g.player_id), g.signal_noise, g.tracker.prob(g.player_id)))
+            g.signal, g.quote_for(g.player_id), g.signal_sd(), g.tracker.prob(g.player_id), g.street))
     show_comments()
     time.sleep(delay / 2)
     st.session_state.phase = "trade"
@@ -281,11 +284,14 @@ if st.session_state.phase == "trade" or (st.session_state.phase == "reveal" and 
 if narrate_on and st.session_state.phase == "trade" and st.session_state.get("comments"):
     clip = narrator.narrate(" ".join(st.session_state.comments))
     if clip:
-        st.audio(clip, format="audio/mp3", autoplay=True)
+        side_col.audio(clip, format="audio/mp3", autoplay=True)
 
-# ---- your seat: hand + actions -----------------------------------------------------------
-hand_col, act_col = st.columns([1, 2])
-hand_col.markdown(table.hand_html(g.signal), unsafe_allow_html=True)
+# ---- your seat: hand + actions (right column) -----------------------------------------------
+_r, _ = current_row()
+_shown = 3 if st.session_state.phase == "reveal" else ["flop", "turn", "river"].index(g.street) + 1
+side_col.markdown(table.hand_html(_r, g.signals, {s: g.signal_sd(s) for s in g.signals}, _shown),
+                  unsafe_allow_html=True)
+act_col = side_col
 
 with act_col:
     if st.session_state.phase == "trade":
@@ -298,15 +304,15 @@ with act_col:
                 st.rerun()
         else:
             bid, ask = q
-            st.markdown(f"#### Your turn on the {g.street}. The house quotes you **${bid:,.2f}** / **${ask:,.2f}**")
+            st.markdown(f"**Your turn on the {g.street}.** The house quotes you **${bid:,.2f}** / **${ask:,.2f}**")
             size = st.select_slider("Bet size (units)", [1, 2, 3], value=1)
             b1, b2, b3 = st.columns(3)
             action = None
-            if b1.button(f"BUY (bet up) at ${ask:,.2f}", width="stretch"):
+            if b1.button(f"BUY ${ask:,.2f}", width="stretch"):
                 action = "buy"
-            if b2.button(f"SELL (bet down) at ${bid:,.2f}", width="stretch"):
+            if b2.button(f"SELL ${bid:,.2f}", width="stretch"):
                 action = "sell"
-            if b3.button("Check (pass)", width="stretch"):
+            if b3.button("Check", width="stretch"):
                 action = "pass"
             if action:
                 side = None if action == "pass" else action

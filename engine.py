@@ -157,7 +157,7 @@ class Game:
 
     def quote_for(self, trader):
         p = self.tracker.prob(trader)
-        bid, ask = self.maker.quotes(botlib.mu_from_suspicion(p))
+        bid, ask = self.maker.quotes(botlib.mu_from_suspicion(p, floor=self.mu))
         return botlib.widen_for_suspicion(bid, ask, p)
 
     def _execute(self, trader, side):
@@ -167,7 +167,7 @@ class Game:
         else:
             bid, ask = q
             t = Trade(self.cur.hour, trader, side, ask if side == "buy" else bid, street=self.street)
-            mu_i = botlib.mu_from_suspicion(self.tracker.prob(trader))
+            mu_i = botlib.mu_from_suspicion(self.tracker.prob(trader), floor=self.mu)
             self.maker.on_trade(side, mu_i)
         self.cur.trades.append(t)
         return t

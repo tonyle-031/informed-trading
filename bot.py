@@ -30,10 +30,10 @@ class NaiveMaker:
         self.half_spread = max(2.0, 0.05 * abs(self.guess))
         self.nudge = max(0.5, 0.02 * abs(self.guess))
 
-    def quotes(self):
+    def quotes(self, mu=None):  # mu is ignored: the naive bot doesn't model traders
         return self.guess - self.half_spread, self.guess + self.half_spread
 
-    def on_trade(self, side):
+    def on_trade(self, side, mu=None):
         self.guess += self.nudge if side == "buy" else -self.nudge
 
 
@@ -46,10 +46,12 @@ class BayesianMaker:
         self.p = prior_high  # current belief that the high scenario is true
         self.mu = informed_share
 
-    def _posterior(self, side):
-        """P(spike | the next trade is `side`). Does not change self.p."""
-        p_buy_spike = self.mu + (1 - self.mu)/2
-        p_buy_normal = (1 - self.mu)/2
+    def _posterior(self, side, mu=None):
+        """P(spike | the next trade is `side`). Does not change self.p.
+        mu: informed share for THIS trader (from suspicion); defaults to self.mu."""
+        mu = self.mu if mu is None else mu
+        p_buy_spike = mu + (1 - mu)/2
+        p_buy_normal = (1 - mu)/2
         if (side == "buy"):
             like_spike = p_buy_spike
             like_normal = p_buy_normal
@@ -60,16 +62,16 @@ class BayesianMaker:
         denominator = numerator + like_normal * (1 - self.p)
         return numerator /denominator
 
-    def quotes(self):
+    def quotes(self, mu=None):
         # return (bid, ask) where ask = E[value | next trade is a buy]
         #                       bid = E[value | next trade is a sell]
-        ask = self.v_low + self._posterior("buy") * (self.v_high - self.v_low)
-        bid = self.v_low + self._posterior("sell") * (self.v_high - self.v_low)
+        ask = self.v_low + self._posterior("buy", mu) * (self.v_high - self.v_low)
+        bid = self.v_low + self._posterior("sell", mu) * (self.v_high - self.v_low)
         return bid, ask
 
-    def on_trade(self, side):
+    def on_trade(self, side, mu=None):
         # update self.p with Bayes' rule given the trade direction
-        self.p = self._posterior(side)
+        self.p = self._posterior(side, mu)
 
 
 class SuspicionTracker:
@@ -99,9 +101,11 @@ REFUSE_ABOVE = 0.75
 def widen_for_suspicion(bid, ask, p_informed):
     return None if p_informed > REFUSE_ABOVE else (bid, ask)
 
-def mu_from_suspicion(p_informed):
-    """Weight the house gives a trader's actions, as a function of P(informed)."""
-    return min(max(p_informed, MU_MIN), MU_MAX)
+def mu_from_suspicion(p_informed, floor=MU_MIN):
+    """Weight the house gives a trader's actions, as a function of P(informed).
+    floor: never treat anyone as less informed than the house's base informed share,
+    or the house quotes "known random" traders almost no spread and stops earning."""
+    return min(max(p_informed, floor, MU_MIN), MU_MAX)
 
 
 MAKERS = {"Naive bot": NaiveMaker, "Bayesian bot (yours)": BayesianMaker}

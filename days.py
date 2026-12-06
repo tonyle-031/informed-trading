@@ -17,7 +17,7 @@ import pandas as pd
 GAME_DAYS = ["20250406", "20250407", "20260823"]
 BUFFER_DAYS = 1
 
-
+# Boolean to check for the particular game day.
 def is_game_day(tag):
     return str(tag) in GAME_DAYS
 

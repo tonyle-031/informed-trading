@@ -69,12 +69,12 @@ class HourResult:
     bot_pnl_vs_player: float = 0.0
     fair_by_street: dict = field(default_factory=dict)
 
-
+# Determines what your profit/loss is for that day.
 def trade_pnl(side, price, settle):
     """PnL for the TRADER of one unit. The house gets the negative."""
     return (settle - price) if side == "buy" else (price - settle)
 
-
+# Given the fair price, how should we create our bid/ask price for the next round.
 def scenarios(fair):
     """The two price scenarios the house reasons over, built around a public fair value.
     Returns (v_low, v_high, prior_high) with prior_high*v_high + (1-prior_high)*v_low == fair."""
@@ -82,10 +82,10 @@ def scenarios(fair):
     high_gap = max(HIGH_GAP_MIN, HIGH_GAP_FRAC * abs(fair))
     return fair - low_gap, fair + high_gap, low_gap / (low_gap + high_gap)
 
-
+# Game constructor.
 class Game:
     def __init__(self, hours: pd.DataFrame, maker_name="Naive bot", informed_share=0.15,
-                 n_random=5, trade_prob=0.5, signal_noise=0.25, seed=0):
+                 n_random=5, trade_prob=0.5, signal_noise=0.25, seed=1):
         self.hours = hours.reset_index(drop=True)
         self.maker_name = maker_name
         self.maker_cls = botlib.MAKERS[maker_name]
@@ -206,7 +206,7 @@ class Game:
         e_turn = e_river + self.rng.normal(0, sigma * np.sqrt(m["turn"] ** 2 - m["river"] ** 2))
         e_flop = e_turn + self.rng.normal(0, sigma * np.sqrt(m["flop"] ** 2 - m["turn"] ** 2))
         rt = float(r.rt_price)
-        self.signals = {"flop": rt + e_flop, "turn": rt + e_turn, "river": rt + e_river}
+        self.signals = {"flop": abs(rt + e_flop), "turn": abs(rt + e_turn), "river": abs(rt + e_river)}
         self.street = None
         self.next_street()
         self.cur.open_bid, self.cur.open_ask = self.maker.quotes()

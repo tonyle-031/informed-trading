@@ -17,14 +17,11 @@ import math
 
 MODES = ["Teach", "Hints", "Off"]
 
-
 def _gw(mw):
     return abs(mw) / 1000.0
 
-
 def _money(x):
     return f"${x:,.0f}" if abs(x) >= 10 else f"${x:,.2f}"
-
 
 # ---- a new card lands -----------------------------------------------------------------
 def street_line(street, r, fair, prev_fair, prev_hour_row=None):
@@ -58,7 +55,6 @@ def street_line(street, r, fair, prev_fair, prev_hour_row=None):
                 f"Prices tend to stick from one hour to the next, {moved}")
     return ""
 
-
 # ---- the house reacts to order flow ----------------------------------------------------
 def flow_line(trades, q_before, q_after):
     """Trades that happened before the player's turn on this street, and the quote move."""
@@ -79,7 +75,6 @@ def flow_line(trades, q_before, q_after):
                 f"a little more worried about a spike.")
     return (f"{sells} sell{'s' if sells != 1 else ''} before you, and the house cut its prices about "
             f"{_money(-mid_move)}. Every sell makes it think the hour will settle lower.")
-
 
 # ---- your turn ------------------------------------------------------------------------
 def hint_line(signal, quote, sd, suspicion, street=None):
@@ -108,11 +103,9 @@ def hint_line(signal, quote, sd, suspicion, street=None):
         line += " The house is starting to watch you. Winning every hand is a tell."
     return line
 
-
 def refused_line():
     return ("The house won't trade with you anymore. In real markets, that's what happens to a "
             "trader everyone knows is informed: nobody wants to be on the other side.")
-
 
 # ---- showdown ---------------------------------------------------------------------------
 def showdown_line(res, player_id):
@@ -134,7 +127,6 @@ def showdown_line(res, player_id):
                 f"traders, just by charging them the spread.")
     return "You sat this one out. The random traders got lucky against the house this time."
 
-
 # ---- opening rundown ---------------------------------------------------------------------
 INTRO = (
     "Welcome to Informed Trader: Texas Hold'em on real Texas power prices. "
@@ -148,11 +140,9 @@ INTRO = (
     "Take your edge, and hide in the noise."
 )
 
-
 # ---- the house thinking out loud ------------------------------------------------------------
 def _odds(p):
     return f"{100 * p:.0f}%" if p >= 0.095 else f"{100 * p:.1f}%"
-
 
 def trade_line(t, p_before, p_after, q_before, q_after, suspicion, you=False):
     """What one trade (or a run of the player's units) just told the house."""
@@ -176,7 +166,6 @@ def trade_line(t, p_before, p_after, q_before, q_after, suspicion, you=False):
         line += " It can't see whether that was a shark or a coin flip."
     return line
 
-
 def player_trade_line(side, units, p_before, p_after, q_before, q_after, suspicion):
     if side is None:
         return "You check. No trade means no information, so the house learns nothing from you this street."
@@ -191,7 +180,6 @@ def player_trade_line(side, units, p_before, p_after, q_before, q_after, suspici
         line = line.replace("You bought.", f"You bought {units}.").replace("You sold.", f"You sold {units}.")
         line += " Bigger bets are bigger tells."
     return line
-
 
 def suspicion_line(p_before, p_after, traded):
     if not traded:

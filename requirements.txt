@@ -2,3 +2,4 @@ gridstatus==0.37.0
 python-dotenv
 pandas
 streamlit
+scikit-learn

@@ -2,7 +2,11 @@
 
 Run from the project folder:   python fit_spike_model.py
 Needs:                         pip install scikit-learn
-Reads:                         data/game/*.csv   (made by build_game_data.py)
+Reads:                         data/train/*.csv  (made by build_game_data.py)
+                               NEVER the game days: see days.py. The script stops if any
+                               game day (or a day next to one) sneaks into the training set,
+                               and the saved model records its training days so the engine
+                               can refuse a model that has seen a game day.
 Writes:                        spike_model.json  (loaded by SpikeModel below)
 
 What it learns
@@ -31,11 +35,12 @@ import os
 import numpy as np
 import pandas as pd
 
-GAME_DIR = os.path.join("data", "game")
-OUT_PATH = "spike_model.json"
+import days as daylib
+from build_game_data import PRICE_PER_GW_SHORTFALL
+from engine import RIVER_MOMENTUM
 
-PRICE_PER_GW_SHORTFALL = 4.0   # keep in sync with build_game_data.py
-RIVER_MOMENTUM = 0.5           # keep in sync with engine.py
+TRAIN_DIR = os.path.join("data", "train")
+OUT_PATH = "spike_model.json"
 MIN_SPIKES = 20
 
 FEATURES = ["shortfall_gw", "net_load_gw", "load_gw", "hour_sin", "hour_cos",
@@ -43,9 +48,9 @@ FEATURES = ["shortfall_gw", "net_load_gw", "load_gw", "hour_sin", "hour_cos",
 
 
 # ---- data ---------------------------------------------------------------------------
-def load_days(game_dir=GAME_DIR):
+def load_days(train_dir=TRAIN_DIR):
     frames = []
-    for path in sorted(glob.glob(os.path.join(game_dir, "*.csv"))):
+    for path in sorted(glob.glob(os.path.join(train_dir, "*.csv"))):
         tag = os.path.basename(path)[:-4]
         df = pd.read_csv(path).sort_values("hour").reset_index(drop=True)
         df["day"] = tag
@@ -53,7 +58,9 @@ def load_days(game_dir=GAME_DIR):
         df["prev_gap"] = (df.rt_price - df.da_price).shift(1).fillna(0.0)
         frames.append(df)
     if not frames:
-        raise SystemExit("No game data. Run build_game_data.py first.")
+        raise SystemExit("No training days in data/train/. Pull non-game days with fetch_data.py, "
+                         "then run build_game_data.py.")
+    daylib.assert_no_peeking([f.day.iloc[0] for f in frames])
     return pd.concat(frames, ignore_index=True)
 
 
@@ -131,6 +138,7 @@ class SpikeModel:
     """
 
     def __init__(self, spec):
+        daylib.assert_no_peeking(spec.get("trained_on", {}).get("day_list", []), "this spike model")
         self.spec = spec
 
     @classmethod
@@ -169,8 +177,8 @@ def main():
 
     if (n_days < 5 or n_spikes < MIN_SPIKES) and not args.force:
         print(f"\nNot enough data to fit honestly (need >= 5 days and >= {MIN_SPIKES} spike hours).")
-        print("Pull more days: add dates to DAYS in fetch_data.py, then run fetch_data.py and "
-              "build_game_data.py. Mix seasons, and include some spiky days.")
+        print("Pull more days:  python fetch_data.py 2024-08-20 2024-01-16 ...  then "
+              "python build_game_data.py. Mix seasons, include some spiky days, and skip the game days.")
         return
 
     # 1) honest out-of-day evaluation
@@ -201,7 +209,7 @@ def main():
         "mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist(),
         "coef": lr.coef_[0].tolist(), "intercept": float(lr.intercept_[0]),
         "high_offset": high_off, "low_offset": low_off,
-        "trained_on": {"days": int(n_days), "hours": int(len(df)), "spikes": n_spikes,
+        "trained_on": {"days": int(n_days), "day_list": sorted(groups.unique().tolist()), "hours": int(len(df)), "spikes": n_spikes,
                        "spike_abs": args.spike_abs, "spike_ratio": args.spike_ratio, "C": args.C},
     }
     with open(OUT_PATH, "w") as f:

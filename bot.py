@@ -44,16 +44,31 @@ class BayesianMaker:
         self.v_high = v_high
         self.p = prior_high  # current belief that the high scenario is true
         self.mu = informed_share
-        raise NotImplementedError("BayesianMaker: write me (BOT_SPEC.md part 1)")
+
+    def _posterior(self, side):
+        """P(spike | the next trade is `side`). Does not change self.p."""
+        p_buy_spike = self.mu + (1 - self.mu)/2
+        p_buy_normal = (1 - self.mu)/2
+        if (side == "buy"):
+            like_spike = p_buy_spike
+            like_normal = p_buy_normal
+        else:
+            like_spike = p_buy_normal
+            like_normal = p_buy_spike
+        numerator = like_spike * self.p
+        denominator = numerator + like_normal * (1 - self.p)
+        return numerator /denominator
 
     def quotes(self):
         # return (bid, ask) where ask = E[value | next trade is a buy]
         #                       bid = E[value | next trade is a sell]
-        raise NotImplementedError
+        ask = self.v_low + self._posterior("buy") * (self.v_high - self.v_low)
+        bid = self.v_low + self._posterior("sell") * (self.v_high - self.v_low)
+        return bid, ask
 
     def on_trade(self, side):
         # update self.p with Bayes' rule given the trade direction
-        raise NotImplementedError
+        self.p = self._posterior(side)
 
 
 class SuspicionTracker:
@@ -87,3 +102,10 @@ def widen_for_suspicion(bid, ask, p_informed):
 
 
 MAKERS = {"Naive bot": NaiveMaker, "Bayesian bot (yours)": BayesianMaker}
+
+
+if __name__ == "__main__":
+    m = BayesianMaker(30, 250, 0.1, 0.2)
+    print(m.quotes())
+    m.on_trade("buy")
+    print(m.quotes())

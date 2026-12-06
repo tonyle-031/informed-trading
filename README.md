@@ -31,7 +31,9 @@ Put `ELEVENLABS_API_KEY` in `.env`, then flip **Voice narrator** on in the sideb
 | `app.py` | done | the Streamlit game |
 | `table.py` | done | poker-table look (cards, chips, seats) |
 | `narrator.py` | done | optional ElevenLabs voice for the recaps |
-| `bot.py` | **Tristan** | the market maker's brain: `BayesianMaker`, `SuspicionTracker`, `widen_for_suspicion` |
+| `bot.py` | **Tristan** (Part 1), **Tony** (Parts 2-3) | the house's brain: `BayesianMaker`, `SuspicionTracker`, `widen_for_suspicion` |
+| `fit_spike_model.py` | Tony | learns P(spike) from public info on past days (training days only) |
+| `days.py` | shared | which days the game plays; the no-peeking rule |
 | `eval.py` | Claude | headless test harness: scripted players vs each house bot, thousands of hands |
 | `BOT_SPEC.md` | read first | what each house piece does, with worked examples |
 
@@ -43,6 +45,10 @@ python eval.py --games 50 --csv results.csv
 ```
 
 Scripted players: `obvious` (trades its signal every time, max size), `sneaky` (only big edges, small size, cover trades), `noise` (a random trader in the player's seat) and `check` (never trades). A smarter house loses less to `obvious`/`sneaky`, still earns from the random traders, catches informed players in fewer hands, and doesn't flag random ones. Runs in about 5 seconds.
+
+## No peeking
+
+The game plays the days listed in `days.py`. Any model that shapes the house's beliefs trains only on *other* days, never a game day or a day right next to one. `build_game_data.py` puts game days in `data/game/` and the rest in `data/train/`, skipping days within a day of a game day. `fit_spike_model.py` stops if a game day sneaks into training, and a saved model that has seen a game day refuses to load.
 
 ## How a hand works
 

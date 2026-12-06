@@ -100,10 +100,10 @@ class SuspicionTracker:
     """Per-trader Bayesian score: P(this trader is informed) (BOT_SPEC Part 2).
 
     After each hand, the engine reports whether each trader made money. An informed
-    trader wins about 80% of the time and a random one about 50%, so a trader who keeps
+    trader wins about 75% of the time and a random one about 50%, so a trader who keeps
     winning is probably informed. It's the same Bayes update as the house, run per trader."""
 
-    def __init__(self, prior=0.1, win_rate_informed=0.8, win_rate_random=0.5):
+    def __init__(self, prior=0.1, win_rate_informed=0.75, win_rate_random=0.5):
         self.prior = prior               # everyone starts at 10% suspicion
         self.q_inf = win_rate_informed   # P(win | informed)
         self.q_rand = win_rate_random    # P(win | random)
@@ -122,16 +122,13 @@ class SuspicionTracker:
         # Bayes' rule. A win pushes suspicion up (0.8 > 0.5); a loss pulls it down (0.2 < 0.5).
         self.scores[trader_id] = a * s / (a * s + b * (1 - s))
 
-
 # Above this suspicion the house refuses to trade with someone at all.
 REFUSE_ABOVE = 0.75
-
 
 def widen_for_suspicion(bid, ask, p_informed):
     """The quote one specific trader sees (BOT_SPEC Part 3). Widening already happens
     through that trader's personal mu in quotes(), so this only handles refusal."""
     return None if p_informed > REFUSE_ABOVE else (bid, ask)
-
 
 def mu_from_suspicion(p_informed, floor=MU_MIN):
     """Weight the house gives a trader's actions, as a function of P(informed).
@@ -139,10 +136,8 @@ def mu_from_suspicion(p_informed, floor=MU_MIN):
     or the house quotes "known random" traders almost no spread and stops earning."""
     return min(max(p_informed, floor, MU_MIN), MU_MAX)
 
-
 # The houses the sidebar offers.
 MAKERS = {"Naive bot": NaiveMaker, "Bayesian bot (yours)": BayesianMaker}
-
 
 if __name__ == "__main__":
     # Check against BOT_SPEC Part 1: expect (45.17, 61.43), then (52.0, 74.0) after a buy.

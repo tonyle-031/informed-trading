@@ -80,12 +80,15 @@ if not days:
     st.stop()
 
 # ---- sidebar: setup ------------------------------------------------------------
+# Creates the leftside bar setting mechanics for the player to adjust.
 with st.sidebar:
     st.header("Setup")
+    with st.expander("How to play", expanded=st.session_state.phase == "intro"):
+        st.markdown(HOW_TO)
     day = st.selectbox("Day", days, format_func=lambda d: DAY_LABELS.get(d, d))
     maker_name = st.radio("The house plays", list(botlib.MAKERS), format_func=lambda n: n.replace(" bot", ""))
-    mu = st.slider("Share of informed traders the house assumes", 0.05, 0.5, 0.15, 0.05)
-    n_random = st.slider("Random traders per hour", 2, 10, 5)
+    mu = st.slider("Initial share of informed traders the house assumes", 0.05, 0.5, 0.15, 0.05)
+    n_random = st.slider("Random traders per hour", 2, 10, 5, 1)
     noise = st.slider("Your signal noise", 0.0, 1.0, 0.25, 0.05,
                       help="0 = you see the real price exactly. Higher = fuzzier.")
     seed = st.number_input("Seed", 0, 10_000, 7)
@@ -103,17 +106,15 @@ with st.sidebar:
         st.session_state.phase = "intro"
         st.session_state.last = None
         st.session_state.comments = []
+    
 
 g: Game = st.session_state.game
 
 st.title("♠ Informed Trader")
 st.caption("Texas Hold'em, on Texas power. You vs the house, a market-making bot. Real ERCOT prices (HB_NORTH). "
            "How to play is in the sidebar.")
-with st.sidebar.expander("How to play"):
-    st.markdown(HOW_TO)
 for note in g.notes:
     st.info(note)
-
 # ---- end of game ------------------------------------------------------------------
 if g.done and st.session_state.phase != "reveal":
     t = g.totals()
@@ -134,7 +135,7 @@ def current_row():
         return g.hours[g.hours.hour == st.session_state.last.hour].iloc[0], g.idx - 1
     return g.row, g.idx
 
-
+# The seats function tells you what each random trader did for this particular hour, movement is clockwise.
 def seats(active=None):
     """Seat info for every trader, player first, from this hour's trades so far."""
     phase = st.session_state.phase
@@ -165,7 +166,7 @@ def seats(active=None):
                     "text": text, "active": tid == active})
     return out
 
-
+# The render function 
 def render(slot, active=None, show_quote=True):
     r, idx = current_row()
     prev = g.hours[g.hours.hour == int(r.hour) - 1]
@@ -209,7 +210,6 @@ comment_slot = side_col.empty()
 
 def show_comments():
     comment_slot.markdown(table.commentary_html(st.session_state.get("comments", [])), unsafe_allow_html=True)
-
 
 if st.session_state.phase == "dealing":
     render(table_slot)
@@ -338,8 +338,10 @@ with act_col:
         if st.button("Deal next hand ▶", type="primary"):
             st.session_state.phase = "start"
             st.rerun()
+    else: 
+        st.error(f"Unexpected phase: {st.session_state.phase}")
 
 hist = g.history()
-if not hist.empty:
+if len(hist) > 0:
     with st.expander("Price history so far"):
         st.line_chart(hist.set_index("hour")[["day-ahead", "public fair", "real-time"]])

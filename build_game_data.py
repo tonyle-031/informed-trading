@@ -50,17 +50,15 @@ LOW_GAP_MIN, LOW_GAP_FRAC = 15.0, 0.4  # v_low = fair - max(15, 0.4*|fair|)
 HIGH_GAP_MIN, HIGH_GAP_FRAC = 200.0, 3.0  # v_high = fair + max(200, 3*|fair|)
 # ---------------------------------------------------------------------------
 
-
+# Setting you to Central Time Zone.
 def _ts(s):
     return pd.to_datetime(s, utc=True).dt.tz_convert(TZ)
-
 
 def _read(tag, name):
     path = os.path.join(RAW, f"{tag}_{name}.csv")
     if not os.path.exists(path):
         raise FileNotFoundError(path)
     return pd.read_csv(path)
-
 
 def _vintage_value(df, col, interval_starts, cutoff_for):
     """For each interval start, take `col` from the latest report posted at or
@@ -73,7 +71,6 @@ def _vintage_value(df, col, interval_starts, cutoff_for):
         out.append(rows.sort_values("Publish Time")[col].iloc[-1] if len(rows) else np.nan)
     return out
 
-
 def _actual_value(df, col, interval_starts):
     """Actual output: the latest report that has a non-null value for that hour."""
     out = []
@@ -82,7 +79,7 @@ def _actual_value(df, col, interval_starts):
         out.append(rows.sort_values("Publish Time")[col].iloc[-1] if len(rows) else np.nan)
     return out
 
-
+# Data that represents where you exactly are in the day progression.
 def build_day(tag):
     day = pd.Timestamp(f"{tag[:4]}-{tag[4:6]}-{tag[6:]}", tz=TZ)
     dam_deadline = day - pd.Timedelta(days=1) + pd.Timedelta(hours=10)
@@ -128,6 +125,7 @@ def build_day(tag):
         g[f"{prefix}_actual"] = _actual_value(df, act_col, hours)
 
     # Load forecast at the deadline (use the model ERCOT flags as in use)
+    # Tries to load in imported data from 2025, April 7th prices by the hour.
     try:
         lf = _read(tag, "load_fcst_dam_vintage")
         lf["Interval Start"] = _ts(lf["Interval Start"])

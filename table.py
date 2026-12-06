@@ -43,14 +43,28 @@ CSS = """
 .seat .ring{width:58px;height:58px;margin:0 auto 4px;border-radius:50%;display:flex;
   align-items:center;justify-content:center;font-weight:700;font-size:.95rem;color:#fff}
 .seat.you .ring{box-shadow:0 0 0 3px #f2c14e}
+.steps{display:flex;gap:8px;justify-content:center;margin:2px 0 6px;flex-wrap:wrap}
+.stp{padding:4px 14px;border-radius:999px;font-size:.78rem;font-weight:600;
+  background:#1b2a21;color:#8aa396;border:1px solid #2f5d43}
+.stp.done{color:#cfe3d6;background:#20382b}
+.stp.now{background:#f2c14e;color:#1b1b1b;border-color:#f2c14e}
 </style>
 """
+
+# The street_tracker_html function helps as a visual aid to the player on what turn of the hour they're at.
+def street_tracker_html(street):
+    steps = ["flop", "turn", "river", "showdown"]
+    cur = steps.index(street) if street in steps else 3
+    chips = "".join(
+        f'<span class="stp {"done" if i < cur else "now" if i == cur else ""}">{i+1}. {s.title()}</span>'
+        for i, s in enumerate(steps))
+    return f'<div class="steps">{chips}</div>'
 
 # Custom suits, one per category: price = dollar, wind = wind gust, load = lightning bolt (demand),
 # your private read = eye (inside information).
 SUITS = {"price": ("$", "grn"), "wind": ("🌬", "blu"), "load": ("⚡", "amb"), "hole": ("👁", "red")}
 
-
+# The card function 
 def card(value, label, kind="price", delta=None, extra=""):
     suit, color = SUITS[kind]
     d = f'<div class="delta {"red" if delta and delta.startswith("-") else ""}">{delta}</div>' if delta else ""

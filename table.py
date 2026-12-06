@@ -106,12 +106,12 @@ import math  # noqa: E402
 
 CSS += """
 <style>
-.ptable{position:relative;width:100%;height:660px;margin:60px 0 70px}
+.ptable{position:relative;width:100%;height:560px;margin:46px 0 54px}
 .ptable .oval{position:absolute;left:10%;right:10%;top:60px;bottom:60px;border-radius:50%/50%;
   background:radial-gradient(ellipse at center,#1f7a4a 0%,#145c37 62%,#0e4429 100%);
   border:12px solid #5b3a1e;box-shadow:inset 0 0 50px rgba(0,0,0,.5),0 8px 20px rgba(0,0,0,.25)}
 .ptable .center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  display:flex;flex-direction:column;align-items:center;gap:10px;color:#f3f3ee;width:62%}
+  display:flex;flex-direction:column;align-items:center;gap:7px;color:#f3f3ee;width:72%}
 .house{background:rgba(0,0,0,.35);border-radius:999px;padding:6px 16px;font-weight:600;font-size:.95rem;
   white-space:nowrap}
 .house b{color:#f2c14e}
@@ -119,8 +119,15 @@ CSS += """
 .card.sm{width:76px;height:108px;padding:4px}
 .card.sm .val{font-size:1.02rem}.card.sm .lbl{font-size:.6rem;margin-top:4px}
 .card.sm .delta{font-size:.62rem}
+.ptable .card.sm{width:60px;height:86px;padding:3px;border-radius:8px}
+.ptable .card.sm .val{font-size:.84rem}.ptable .card.sm .lbl{font-size:.5rem;margin-top:2px}
+.ptable .card.sm .delta{font-size:.52rem}.ptable .card.sm .suit{font-size:.8rem;top:3px;left:5px}
+.ptable .card.sm .suit.br{bottom:3px;right:5px}
+.ptable .cards{gap:5px}.ptable .row{gap:8px;flex-wrap:nowrap}.ptable .stage-label{font-size:.6rem}
+.ptable .house{font-size:.78rem;padding:4px 12px}.ptable .hl{font-size:.62rem}
+.ptable .pot .chip{font-size:.8rem}
 .card.lg{width:130px;height:184px}.card.lg .val{font-size:1.7rem}.card.lg .lbl{font-size:.8rem}
-.pseat{position:absolute;transform:translate(-50%,-50%);width:120px;text-align:center;
+.pseat{position:absolute;transform:translate(-50%,-50%);width:120px;text-align:center;z-index:2;
   transition:transform .2s}
 .pseat .av{width:64px;height:64px;margin:0 auto;border-radius:50%;display:flex;align-items:center;
   justify-content:center;font-weight:700;color:#fff;border:3px solid #fbfaf6;
@@ -135,6 +142,11 @@ CSS += """
 .pseat.active{transform:translate(-50%,-50%) scale(1.12)}
 .pseat.active .av{box-shadow:0 0 0 5px #f2c14e,0 0 24px #f2c14e}
 .pseat.you .av{border-color:#f2c14e}
+.comm{background:#14231b;border:1px solid #2f5d43;border-radius:14px;padding:10px 16px;margin:8px 0 4px;
+  color:#e8efe9;font-size:.95rem;line-height:1.45}
+.comm .who{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#f2c14e;margin-bottom:4px}
+.comm p{margin:2px 0}
+.comm p.new{color:#fff;font-weight:600}
 .hand{display:flex;gap:18px;align-items:center}
 .hand .chips{display:flex;flex-direction:column;gap:8px}
 </style>
@@ -188,8 +200,36 @@ def poker_table_html(r, prev_rt, revealed_rt, quote, seats, hour_label, totals, 
     return f'<div class="ptable"><div class="oval"></div>{center}{seat_divs}</div>'
 
 
-def hand_html(signal):
-    return (f'<div class="hand"><div class="stage"><div class="stage-label" style="opacity:.8">Your hand</div>'
-            f'{card(money(signal), "Your price forecast", "hole", extra="hole lg")}'
-            f'<div style="font-size:.78rem;opacity:.75;margin-top:6px;text-align:center">'
-            f'from your private weather model<br>close to the real price, not exact</div></div></div>')
+def hand_html(r, signals, sds, shown):
+    """Your private hand: one card per street, each a sharper read from your weather desk.
+    signals/sds: street -> price read / its fuzziness. shown: how many cards are face up (0-3)."""
+    def gw(x):
+        return "n/a" if x != x else f"{x / 1000:,.1f} GW"
+
+    def miss(a, b):
+        return None if (a != a or b != b) else f"{(a - b) / 1000:+.1f} GW vs fcst"
+
+    specs = [
+        ("flop", f"Wind now {gw(r.wind_actual)}", miss(r.wind_actual, r.wind_fcst_dam)),
+        ("turn", f"Demand now {gw(r.load_actual)}", miss(r.load_actual, r.load_fcst_dam)),
+        ("river", "Final call", None),
+    ]
+    cards = []
+    for i, (street, label, delta) in enumerate(specs):
+        if i < shown and street in signals:
+            val = f"{money(signals[street])}"
+            lbl = f"{label}<br><b>read ±{money(sds[street])}</b>"
+            cards.append(card(val, lbl, "hole", delta=delta, extra="hole"))
+        else:
+            cards.append(back(street.capitalize(), ""))
+    return (f'<div class="hand"><div class="stage"><div class="stage-label" style="opacity:.8">'
+            f'Your hand · your weather desk&#39;s private reads, sharper each street</div>'
+            f'<div class="cards">{"".join(cards)}</div></div></div>')
+
+
+def commentary_html(lines):
+    """The commentator's bubble. The newest line is bold."""
+    if not lines:
+        return ""
+    body = "".join(f'<p class="{"new" if i == len(lines) - 1 else ""}">{l}</p>' for i, l in enumerate(lines))
+    return f'<div class="comm"><div class="who">🎙 Commentator</div>{body}</div>'

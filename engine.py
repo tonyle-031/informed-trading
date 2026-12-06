@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 
 import bot as botlib
-from build_game_data import (HIGH_GAP_FRAC, HIGH_GAP_MIN, LOW_GAP_FRAC, LOW_GAP_MIN,
+from main.build_game_data import (HIGH_GAP_FRAC, HIGH_GAP_MIN, LOW_GAP_FRAC, LOW_GAP_MIN,
                              PRICE_PER_GW_SHORTFALL)
 
 STREETS = ["flop", "turn", "river"]

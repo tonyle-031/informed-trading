@@ -8,8 +8,8 @@ import pandas as pd
 import streamlit as st
 
 import bot as botlib
-import narrator
-import table
+import main.narrator as narrator
+import table as table
 from engine import Game
 
 GAME_DIR = os.path.join("data", "game")

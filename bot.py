@@ -19,6 +19,7 @@ BayesianMaker, SuspicionTracker and widen_for_suspicion are stubs for you to wri
 Read BOT_SPEC.md first. Until you fill them in, the game falls back to safe defaults.
 """
 
+MU_MIN, MU_MAX = 0.02, 0.90
 
 class NaiveMaker:
     """Reference bot (done). Fixed spread around the public fair value, and a small
@@ -78,12 +79,14 @@ class SuspicionTracker:
         self.scores[trader_id] = a * s / (a * s + b * (1 - s))
 
 
+REFUSE_ABOVE = 0.75
+
 def widen_for_suspicion(bid, ask, p_informed):
-    if p_informed > 0.8:
-        return None
-    mid, half = (bid + ask) / 2, (ask - bid) / 2
-    half *= 1 + 3 * p_informed
-    return mid - half, mid + half
+    return None if p_informed > REFUSE_ABOVE else (bid, ask)
+
+def mu_from_suspicion(p_informed):
+    """Weight the house gives a trader's actions, as a function of P(informed)."""
+    return min(max(p_informed, MU_MIN), MU_MAX)
 
 
 MAKERS = {"Naive bot": NaiveMaker, "Bayesian bot (yours)": BayesianMaker}

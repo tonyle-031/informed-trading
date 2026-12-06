@@ -21,6 +21,7 @@ BUFFER_DAYS = 1
 def is_game_day(tag):
     return str(tag) in GAME_DAYS
 
+
 def too_close(tag):
     """True if `tag` is a game day or within BUFFER_DAYS of one."""
     d = pd.Timestamp(str(tag))

@@ -48,6 +48,15 @@ CSS = """
   background:#1b2a21;color:#8aa396;border:1px solid #2f5d43}
 .stp.done{color:#cfe3d6;background:#20382b}
 .stp.now{background:#f2c14e;color:#1b1b1b;border-color:#f2c14e}
+.comm{margin:0 0 22px;padding:14px 18px;line-height:1.55}
+.comm p{margin:0 0 8px}
+.comm p:last-child{margin-bottom:0}
+.hand{margin:0 0 22px}
+.hand .stage-label{margin-bottom:12px;letter-spacing:.1em}
+.hand .cards{gap:14px}
+.comm{margin:0 0 26px}
+.hand{margin-top:12px}
+.hand .stage-label{margin-bottom:12px}
 </style>
 """
 

@@ -83,15 +83,19 @@ if not days:
 # Creates the leftside bar setting mechanics for the player to adjust.
 with st.sidebar:
     st.header("Setup")
-    with st.expander("How to play", expanded=st.session_state.phase == "intro"):
-        st.markdown(HOW_TO)
     day = st.selectbox("Day", days, format_func=lambda d: DAY_LABELS.get(d, d))
+    seed = st.number_input("Seed", 0, 10_000, 7)
+    if st.button("New game", type="primary") or "game" not in st.session_state:
+        st.session_state.game = Game(load_day(day), maker_name, mu, n_random,
+                                                signal_noise=noise, seed=int(seed))
+        st.session_state.phase = "intro"
+        st.session_state.last = None
+        st.session_state.comments = []
     maker_name = st.radio("The house plays", list(botlib.MAKERS), format_func=lambda n: n.replace(" bot", ""))
     mu = st.slider("Initial share of informed traders the house assumes", 0.05, 0.5, 0.15, 0.05)
     n_random = st.slider("Random traders per hour", 2, 10, 5, 1)
     noise = st.slider("Your signal noise", 0.0, 1.0, 0.25, 0.05,
                       help="0 = you see the real price exactly. Higher = fuzzier.")
-    seed = st.number_input("Seed", 0, 10_000, 7)
     fast = st.toggle("Fast deal", value=False, help="Speed up the other players' turns.")
     comm_mode = st.radio("Commentator", comm.MODES, horizontal=True,
                          help="Teach: explains every card and price move. Hints: only your turn and "
@@ -100,19 +104,13 @@ with st.sidebar:
                            disabled=not narrator.available(),
                            help="Reads the commentator out loud on your turn and at the showdown. "
                                 "Needs ELEVENLABS_API_KEY in .env.")
-    if st.button("New game", type="primary") or "game" not in st.session_state:
-        st.session_state.game = Game(load_day(day), maker_name, mu, n_random,
-                                     signal_noise=noise, seed=int(seed))
-        st.session_state.phase = "intro"
-        st.session_state.last = None
-        st.session_state.comments = []
     
-
 g: Game = st.session_state.game
 
 st.title("♠ Informed Trader")
-st.caption("Texas Hold'em, on Texas power. You vs the house, a market-making bot. Real ERCOT prices (HB_NORTH). "
-           "How to play is in the sidebar.")
+st.caption("Texas Hold'em, on Texas power. You vs the house, a market-making bot. Real ERCOT prices (HB_NORTH).")
+with st.expander("📖 How to play!", expanded=st.session_state.phase == "intro"):
+    st.markdown(HOW_TO)
 for note in g.notes:
     st.info(note)
 # ---- end of game ------------------------------------------------------------------
@@ -206,7 +204,6 @@ if st.session_state.phase == "start":
 table_col, side_col = st.columns([5, 3], gap="medium")
 table_slot = table_col.empty()
 comment_slot = side_col.empty()
-
 
 def show_comments():
     comment_slot.markdown(table.commentary_html(st.session_state.get("comments", [])), unsafe_allow_html=True)

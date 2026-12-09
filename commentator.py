@@ -119,7 +119,7 @@ def showdown_line(res, player_id):
     if mine and res.player_pnl > 0:
         return ("You beat the house this hand. Your edge came from information it didn't have, which is "
                 "exactly the informed trader the house prices against.")
-    if mine and res.player_pnl < 0:
+    elif mine and res.player_pnl < 0:
         return ("You lost this one. Even a good forecast misses sometimes, and the edge only shows up "
                 "over many hands.")
     if res.bot_pnl_vs_random > 0:
@@ -184,10 +184,10 @@ def player_trade_line(side, units, p_before, p_after, q_before, q_after, suspici
 def suspicion_line(p_before, p_after, traded):
     if not traded:
         return ""
-    if p_after > p_before + 1e-6:
+    elif p_after > p_before + 1e-6:
         return (f"After the showdown the house checks who made money. You did, so its suspicion of you "
                 f"rises from {100 * p_before:.0f}% to {100 * p_after:.0f}%.")
-    if p_after < p_before - 1e-6:
+    elif p_after < p_before - 1e-6:
         return (f"After the showdown the house checks who made money. You didn't, so its suspicion of you "
                 f"falls from {100 * p_before:.0f}% to {100 * p_after:.0f}%. Losing now and then is good cover.")
     return ""

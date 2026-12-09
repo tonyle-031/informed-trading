@@ -1,0 +1,12 @@
+AI Voice:
+    Have something to highlight the text for ease of readability and to follow along with the voice.
+    (accessibility)
+
+    Ensure that the AI voice works across all machines, not just the API source.
+
+Suspicion Tracker
+    -Tinker with hand vs street suspicion?
+    -Potentially more aggressive 
+
+
+Light v Dark v System Mode (for UI appearance)

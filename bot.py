@@ -103,7 +103,9 @@ class SuspicionTracker:
     trader wins about 75% of the time and a random one about 50%, so a trader who keeps
     winning is probably informed. It's the same Bayes update as the house, run per trader."""
 
-    def __init__(self, prior=0.1, win_rate_informed=0.75, win_rate_random=0.5):
+    def __init__(self, prior=0.1, win_rate_informed=0.75, win_rate_random=0.5, volume_power=0.5, max_weight=3.0):
+        self.volume_power = volume_power
+        self.max_weight = max_weight
         self.prior = prior               # everyone starts at 10% suspicion
         self.q_inf = win_rate_informed   # P(win | informed)
         self.q_rand = win_rate_random    # P(win | random)
@@ -112,8 +114,9 @@ class SuspicionTracker:
     def prob(self, trader_id):
         return self.scores.get(trader_id, self.prior)
 
-    def update(self, trader_id, won):
+    def update(self, trader_id, won, volume=1):
         s = self.prob(trader_id)
+        
         # Likelihood of this outcome if informed (a) vs if random (b).
         if won:
             a, b = self.q_inf, self.q_rand
@@ -121,6 +124,11 @@ class SuspicionTracker:
             a, b = 1 - self.q_inf, 1 - self.q_rand
         # Bayes' rule. A win pushes suspicion up (0.75 > 0.5); a loss pulls it down (0.25 < 0.5).
         self.scores[trader_id] = a * s / (a * s + b * (1 - s))
+        w = self.weight(volume)
+        a, b = self.q_inf ** w, self.q_rand ** w
+
+    def weight(self, volume):
+        return min(max(volume, 1) ** self.volume_power, self.max_weight)
 
 # Above this suspicion the house refuses to trade with someone at all.
 REFUSE_ABOVE = 0.75

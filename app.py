@@ -87,7 +87,7 @@ with st.sidebar:
     seed = st.number_input("Seed", 0, 10_000, 7)
     maker_name = st.radio("The house plays", list(botlib.MAKERS), format_func=lambda n: n.replace(" bot", "").replace(" (yours)", ""))
     mu = st.slider("Initial share of informed traders the house assumes", 0.05, 0.5, 0.15, 0.05)
-    n_random = st.slider("Random traders per hour", 2, 10, 5, 1)
+    n_random = st.slider("Number of other traders", 1, 10, 5, 1)
     noise = st.slider("Your signal noise", 0.0, 1.0, 0.25, 0.05,
                       help="0 = you see the real price exactly. Higher = fuzzier.")
     fast = st.toggle("Fast deal", value=False, help="Speed up the other players' turns.")

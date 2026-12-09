@@ -1,0 +1,15 @@
+Significant Problems:
+
+
+Somewhat Significant Problems:
+    -The math for the weight and significance of buy/sell
+    doesn't actually take precedence over just pure profit or loss.
+
+
+Minor Problems:
+
+
+Visual Bugs/Problems:
+    -Constantly re-adjust to different aspect ratios/monitors
+    -Continuously improve UI features to look more "modern" 
+        (i.e. less vibe-coded)
